@@ -1,7 +1,24 @@
-# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.49`）
+# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.50`）
 
-> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.49` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
+> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.50` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
 > 最新正式版交付概要请见根目录 [REPORT.md](../REPORT.md)。
+
+---
+
+## `v1.0.50` 修复应用内更新多窗口授权「允许安装未知应用」后需重启才能安装的死锁
+
+<!-- release-notes:start -->
+### 更新亮点
+- **应用内更新旁窗授权零重启自动续装**：修复在 PICO Space OS 多窗口模式下，下载新版本后点击「前往授权」开启「允许安装未知应用」并返回 PureVideo 时仍提示等待授权、点击再次被踢回设置且必须退出重启应用才能安装的死锁问题
+- **实时权限感知与全量防重入校验**：授予安装权限后，无需重启即可自动完成 APK 存在性、SHA-256 与官方签名证书复核，并严格仅拉起一次系统安装器；若在系统设置中手动授权，更新卡片与设置项也会实时切换为「立即安装」，且播放影片期间仅静默就绪、绝不打断观影
+<!-- release-notes:end -->
+
+> 正式版 `v1.0.50` (`versionCode = 150`) · 字节数 `55,166,691` B（`52.61 MiB`） · SHA-256 `95cc5ecc0c007b780e1b9b83954a7697a3db92c034631c616136c9e4ac30f72f` · JVM 单测 `224 / 224 PASS`（`CoreTest` 169 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 28） · 全部 15 个 `arm64-v8a` `.so` 通过 16 KiB `PT_LOAD` 对齐校验 · 无私钥 Vibe Lab 合规门禁 0 违规权限。
+
+1. **PICO Space OS 多窗口应用内更新未知来源授权自动续装与全量防重入校验（`core/update/InstallPermissionCoordinator.kt` · `core/update/ApkInstaller.kt` · `core/update/AppUpdateManager.kt` · `platform/LaunchActivity.kt` · `ui/Browse.kt` · `ui/CinemaMultiWindow.kt` · `ui/Dialogs.kt` · `ui/UpdateUi.kt` · `UpdatePolicyTest.kt` · PR [#8](https://github.com/njzydark/PureVideo/pull/8)）**
+   - **窗口获焦 + 生命周期双钩子与单飞协调（Layer 1）**：在 `LaunchActivity.onWindowFocusChanged(true)`、`Browse.kt`（`HomePage` `LocalWindowInfo.current.isWindowFocused` 与 `ON_START`/`ON_RESUME`/`ON_STOP`）及 `UpdateUi.kt`（`UpdateDetailsSheetContent` 所在 `BasicSheet` 模态子窗获焦）接入统一权限复检；新增线程安全、单飞防重入的 `InstallPermissionCoordinator`，通过 `isPureVideoPlaybackActive()` 统一守卫单/双窗口播放状态（播放中绝不打断，仅静默转至 `ReadyToInstall`），并在 `pendingInstallAfterPermission == true && !isPlayer` 时消费标记并复用与 `installReadyApk` 一致的文件存在性、SHA-256 与官方证书校验流程，严格仅拉起一次系统安装器。
+   - **授权等待期实时感知（Layer 2）**：进入 `NeedInstallPermission` 且前台可见时，通过 `ApkInstaller.startWatchingInstallPermission` 安全监听 `AppOpsManager` 的 `REQUEST_INSTALL_PACKAGES` 模式变更（兼容 `permissionToOp` 与 `"android:request_install_packages"` 兜底及 PICO OS 6.3/6.4 异常隔离），配合严格受前台可见性、目标状态与 120 s 上限约束的 800 ms 轻量兜底轮询，离开状态或切后台立即注销，零常驻耗电。
+   - **按钮与弹窗入口前置复检与回归单测（Layer 3）**：`AppUpdateManager.openInstallPermissionSettings(isPlayer)` 入口先复检 `ApkInstaller.canRequestPackageInstalls`，已获授权直接续装或静默就绪，不再误跳系统设置；顶栏更新微球、设置页「检查更新」项与更新详情弹窗挂载时同步调用 `syncInstallPermissionState` 消除过期文案；`UpdatePolicyTest` 新增 6 组覆盖三层场景、并发单飞与校验失败关闭的回归单测（`22 → 28`），总单测达 `224 / 224 PASS`。
 
 ---
 
