@@ -1,7 +1,25 @@
-# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.50`）
+# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.51`）
 
-> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.50` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
+> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.51` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
 > 最新正式版交付概要请见根目录 [REPORT.md](../REPORT.md)。
+
+---
+
+## `v1.0.51` 彻底修复 B 站 20M+ 4K/8K 高码率视频频繁缓冲与快进卡顿（2026-12-28）
+
+<!-- release-notes:start -->
+### 更新亮点
+- **彻底修复 B 站 20M+ 4K/8K 高码率视频频繁「正在缓冲」与快进卡顿**：移除 2 MiB 串行切片改为纯连续流直读，消除分段建连停顿；拖拽或快进时立即中止旧网络请求，进度响应更干脆利落
+- **跨云 UPOS 智能热切与避坑限速节点**：新增国内多云 UPOS 镜像智能交错兜底，自动绕开 PCDN、限速及 302 劫持节点；检测到持续慢节点（低于 1.05× 实时码率）时 6 秒内跨云无感热切，满缓冲后空闲断连支持原地续连且绝不误拉黑健康节点
+- **全片源自适应大缓冲池与高网速防 OOM**：为 ExoPlayer 升级堆与码率自适应缓冲策略并开启 `largeHeap`，兼顾 B 站、Emby、Jellyfin、WebDAV 与 SMB 等全来源的高码率抗抖动、-10 秒丝滑回退与长时间播放稳定不闪退（详见 [PR #9](https://github.com/njzydark/PureVideo/pull/9)）
+<!-- release-notes:end -->
+
+> 正式版 `v1.0.51` (`versionCode = 151`) · 字节数 `55,199,471` B（`52.64 MiB`） · SHA-256 `f09d60eca45ade00cdd6685d48b5138335911015b6b160b202f8e25f039d1cb0` · JVM 单测 `240 / 240 PASS`（`CoreTest` 169 + `BiliHighBitrateStreamingTest` 16 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 28） · 全部 15 个 `arm64-v8a` `.so` 通过 16 KiB `PT_LOAD` 对齐校验 · 无私钥 Vibe Lab 合规门禁 0 违规权限。
+
+1. **B 站高码率连续流热切、跨云 UPOS 镜像交错兜底与全片源自适应缓冲架构（`core/source/bili/BiliCdnSelector.kt` · `player/ChunkedStreamEngine.kt` · `player/CinemaBufferPolicy.kt` · `player/Media.kt` · `core/source/Http.kt` · `ui/Cinema.kt` · `AndroidManifest.xml` · `BiliHighBitrateStreamingTest.kt` · PR [#9](https://github.com/njzydark/PureVideo/pull/9)）**
+   - **CDN 评分净化、302 劫持隔离与跨云 UPOS 镜像交错（`BiliCdnSelector.kt`）**：将 `*.edge.mountaintoys.cn`、`mountaintoys.cn`、`yirujs.com` 与通用 `xy\d+x\d+x\d+x\d+xy\.` PCDN 降权至 Tier 5（`-100`），将存在 302 劫持的裸 `upos-sz-mirrorhw` / `upos-sz-mirrorhwo1` 降权至 Tier 2（`+70`），仅保留实测直出 206 的 `upos-sz-mirrorhwb` 于 Tier 1；新增纯 JVM `expandDomesticUposMirrors()`，为国内签名 `/upgcxcode/` 安全 UPOS 链接合成跨云镜像并按云厂商（`ALI / COS / HW / OTHER`）轮询交错排布，首次热切即可跳出拥塞云厂商；保持 `AVC > AV1 > HEVC` SDR 编码优先级不变。
+   - **单线程纯连续流热切、快进即时中止与满缓冲空闲续连（`ChunkedStreamEngine.kt` · `Media.kt` · `Http.kt`）**：生产播放默认改为无界连续流（`chunkSizeBytes = C.LENGTH_UNSET`，即 `Range: bytes=pos-`），零额外预取线程与双缓冲数组；通过 `CancellableCallFactory` 在快进/关闭时立即中止在途 OkHttp 请求；按纯活跃读取口径（剥离 `open()` TTFB 与下游背压停顿）校准 `6s / 1 MiB` + `1.05×` 实时码率慢节点阈值、`15s` 全局节流、`>= 1.25×` 防抖乒乓保护与官方 UPOS 防降级至 PCDN 守卫；新增 `4s` 空闲套接字原地续连（`IDLE_RECONNECT_GAP_NS`），满缓冲后 CDN 主动关闭空闲连接时按精确偏移原地重连且不拉黑健康节点；仅对非直播 B 站及多候选流收紧 `8s / 10s` 超时，其余来源保持 `15s / 30s`。
+   - **全片源堆/码率自适应缓冲与 `largeHeap` 防高网速 OOM（`CinemaBufferPolicy.kt` · `Cinema.kt` · `AndroidManifest.xml`）**：启用 `android:largeHeap="true"`（PICO Space OS 上限 `576 MiB`），通过 `resolveCinemaBufferConfig()` / `buildCinemaLoadControl()` 为全协议点播按堆配额自适应设置 `32–144 MiB` 缓冲上限（`576 MiB` 堆下达 `144 MiB`）、`25s / 50s / 1.5s / 3.5s` 策略与 `10s`（Remux/小堆 `5s`）关键帧回退缓存，直播保持低延迟 `5s / 15s / 1s / 2s`；新增 `BiliHighBitrateStreamingTest` 16 项回归单测，总单测提升至 `240 / 240 PASS`。
 
 ---
 

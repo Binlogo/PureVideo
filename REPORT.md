@@ -1,23 +1,23 @@
-# PureVideo v1.0.50 · 正式版验收报告
+# PureVideo v1.0.51 · 正式版验收报告
 
 2026-12-28 · 目标平台：PICO Space Pro (`B3110` / Android API 35 / `arm64-v8a`)  
 技术栈：Kotlin `2.1.20` · Jetpack Compose Spatial · PICO Spatial SDK `6.3.4` · Media3 `1.6.1` · `PureMvc.aar`（`SpaceMvcEngine` 多线程 3D MVC + Triple-Buffered GLES 3.0）· 原生 `libpureass.so`（`libass 0.17.3 + harfbuzz + fribidi + freetype`）· 原生 Mono2Stereo 实时 2D→3D（QNN HTP V81 + B3110 系统模型自动提取）· `smbj 0.14.0` + `smbj-rpc 0.12.13`（4 路无锁并行 SMB 3.1.1 + 32 MiB LRU + 共享自动枚举）· FFmpeg JNI
-包名：`dev.njzy.purevideo` · 版本：**`1.0.50` (`versionCode = 150`)** · R8 Release + APK Signature Scheme v3 + 全量 16 KiB 对齐
+包名：`dev.njzy.purevideo` · 版本：**`1.0.51` (`versionCode = 151`)** · R8 Release + APK Signature Scheme v3 + 全量 16 KiB 对齐
 
 > 早期版本的完整功能细节、B3110 硬件探针数据与历史截图矩阵已全部归档至 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
 
 ---
 
-## 1. `v1.0.50` 正式版交付与完整性校验
+## 1. `v1.0.51` 正式版交付与完整性校验
 
 | 校验项 | 结果 |
 | --- | --- |
-| **Release APK 大小** | `55,166,691` 字节（`52.61 MiB`，含 8 个 Mono2Stereo/QNN 运行库；模型不随包分发） |
-| **SHA-256** | `95cc5ecc0c007b780e1b9b83954a7697a3db92c034631c616136c9e4ac30f72f` |
-| **包体元数据（`aapt2`）** | `dev.njzy.purevideo` · `versionName = 1.0.50` · `versionCode = 150` · `minSdk = 35` · `targetSdk = 35` · 5 档多密度图标（`mdpi..xxxhdpi`） |
+| **Release APK 大小** | `55,199,471` 字节（`52.64 MiB`，含 8 个 Mono2Stereo/QNN 运行库；模型不随包分发） |
+| **SHA-256** | `f09d60eca45ade00cdd6685d48b5138335911015b6b160b202f8e25f039d1cb0` |
+| **包体元数据（`aapt2`）** | `dev.njzy.purevideo` · `versionName = 1.0.51` · `versionCode = 151` · `minSdk = 35` · `targetSdk = 35` · 5 档多密度图标（`mdpi..xxxhdpi`） |
 | **签名与 16 KiB 对齐** | `apksigner verify` v3 PASS · `zipalign -c -P 16 4` PASS · 全部 15 个 `arm64-v8a` `.so` 均为 `PT_LOAD 0x4000`（含 `libmono2stereo_{jni,module}.so` 与 QNN HTP V81 运行库） |
 | **权限合规门禁** | 官方开源正式签名包声明 `REQUEST_INSTALL_PACKAGES` 以支持应用内更新；无私钥 Vibe Lab 与默认 PR Debug 构建验证 **0 项** `REQUEST_INSTALL_PACKAGES` 与 `update.fileprovider` |
-| **JVM 单元测试** | **224 / 224 PASS**（Debug & Release：`CoreTest` 169 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 28，`0 failures`, `0 errors`, `0 skipped`） |
+| **JVM 单元测试** | **240 / 240 PASS**（Debug & Release：`CoreTest` 169 + `BiliHighBitrateStreamingTest` 16 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 28，`0 failures`, `0 errors`, `0 skipped`） |
 
 ---
 
@@ -48,12 +48,13 @@
 
 ---
 
-## 3. 版本演进里程碑总表（`v1.0.0` → `v1.0.50`）
+## 3. 版本演进里程碑总表（`v1.0.0` → `v1.0.51`）
 
 > 每版详尽技术细节、硬件实证与历史实拍链接请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
 
 | 版本 | `versionCode` | 核心里程碑 |
 | --- | :---: | --- |
+| **v1.0.51** | 151 | 彻底修复 B 站 20M+ 4K/8K 高码率视频频繁缓冲与快进卡顿（PR [#9](https://github.com/njzydark/PureVideo/pull/9)，移除 2 MiB 串行切片改为纯连续流 / 跨云 UPOS 镜像智能交错兜底与 302 劫持及 PCDN 降权 / `1.05×` 慢节点 `6s` 无感热切与快进即时中止旧请求 / 满缓冲空闲原地续连不误拉黑 / 全片源堆与码率自适应缓冲池 + `largeHeap` 防高网速 OOM，240 单测 · 15 `.so` 全 16 KiB） |
 | **v1.0.50** | 150 | 修复 PICO Space OS 多窗口模式应用内更新授予「允许安装未知应用」后仍提示授权、必须退出重启才能安装的死锁（PR [#8](https://github.com/njzydark/PureVideo/pull/8)，窗口获焦 + 生命周期双钩子 / `AppOpsManager` 实时感知 + 120 s 前台受限兜底轮询 / `InstallPermissionCoordinator` 单飞防重入与 SHA-256+签名全量校验 / 入口前置复检与播放中静默就绪，224 单测 · 15 `.so` 全 16 KiB） |
 | **v1.0.49** | 149 | 全新空间 2:3 电影铁盒首屏引导与来源画廊（PR [#7](https://github.com/njzydark/PureVideo/pull/7)，透视空间悬浮弧面 / 流光品牌色与空间音效 / 上次位置记忆 / `SpatialHoverEffectGroup` 根除 OS 6.4 90° 灰白四角）· 根修多窗口模式纯黑/柔暗影院僵尸 `LaunchActivity` 滞留与连续观影卡顿（全模式 `CLOSE_BROWSE` + `primary` 标签复用 + 异步关闭同步与单活守卫）· B 站详情评论统一 `ObsidianSheet` 空间浮层、修复最新排序与评论点赞爆发特效行高/裁切异常（218 单测 · 15 `.so` 全 16 KiB） |
 | **v1.0.48** | 148 | 独立影院窗与按需唤出独立片库双窗（持久化「片库唤出位置」下拉 / 左右翼自适应倾角与自动避让 / 底栏首行镜像对称）· `Eyes` 特效表面升至最高 4K 与杜比视界 Profile 5 直通修复 · 1:1 物理等距裁切 44% 柔光死区与 CaptionBar 并行自动收起 · 媒体流只读 HTTPS→HTTP 跳转 / Emby HTTP 直链认证头剥离与 `user:pass@` 当跳 Basic Auth 兼容（211 单测 · 15 `.so` 全 16 KiB） |
