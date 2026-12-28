@@ -1,7 +1,28 @@
-# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.48`）
+# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.49`）
 
-> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.48` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
+> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.49` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
 > 最新正式版交付概要请见根目录 [REPORT.md](../REPORT.md)。
+
+---
+
+## `v1.0.49` 全新空间电影铁盒首屏引导与来源画廊、多窗口僵尸窗根修及 B 站评论体验优化
+
+<!-- release-notes:start -->
+### 更新亮点
+- **全新空间 2:3 电影铁盒首屏引导与来源画廊**：首次启动及「更多 → 添加来源」统一升级为透视空间悬浮弧面电影铁盒画廊（本机目录 / SMB / 哔哩哔哩 / Emby / Jellyfin / WebDAV），支持动态流光跟随、空间拨盘音效与上次位置记忆，呼出表单时背景自然景深退让，并可一键切入片库浏览
+- **修复多窗口模式连续观影窗口滞留与卡顿**：彻底解决开启空间多窗口后在纯黑/柔暗影院下连续播放并关闭多部影片导致系统底栏滞留多个同名窗口、页面卡顿无响应的问题，全程严格保持唯一活动窗口
+- **B 站视频详情页评论区空间统一与交互修复**：将视频详情页评论弹窗统一至 `ObsidianSheet` 空间浮层，修复切换「按时间（最新）」排序不即时生效的问题，并修复评论点赞爆发特效撑大行高或被边界裁切的显示异常
+<!-- release-notes:end -->
+
+> 正式版 `v1.0.49` (`versionCode = 149`) · 字节数 `55,166,691` B（`52.61 MiB`） · SHA-256 `615c998d0990f21763e659f2834cbf25e2710298f1ea4c65b0047072253984db` · JVM 单测 `218 / 218 PASS`（`CoreTest` 169 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 22） · 全部 15 个 `arm64-v8a` `.so` 通过 16 KiB `PT_LOAD` 对齐校验 · 无私钥 Vibe Lab 合规门禁 0 违规权限。
+
+1. **全新空间弧面 2:3 电影铁盒 Onboarding 与来源画廊（`ui/OnboardingPortal.kt` · `ui/Library.kt` · `ui/Browse.kt` · `ui/Dialogs.kt` · `core/storage/Vault.kt` · `ui/SpatialSoundEffects.kt` · `SpatialOnboardingTest.kt` · PR [#7](https://github.com/njzydark/PureVideo/pull/7)）**
+   - **新老用户统一空间入口**：首次启动零配置状态直接呈现无外框透视空间电影铁盒画廊（排序：本机目录 · SMB · 哔哩哔哩 · Emby · Jellyfin · WebDAV），顶部采用无边框垂直排版与随聚焦品牌色流动的呼吸光晕，支持记忆上次聚焦来源、完整复用原有来源表单与 B 站扫码登录，并在弹层呼出时自动呈现卡片景深退让与丝滑入库动效；同步清理旧版列表式添加来源死代码。
+   - **PICO OS 6.4 光学与 90 Hz 性能精修**：针对 B3110 OS 6.4 眼控注视机制采用 `SpatialHoverEffectGroup` + `clipShape(24dp)` 自定义悬停层彻底消除默认 90° 灰白四角，调整 `DstIn` 柔羽边界消除边缘卡片半虚裁切，并采用零分配 `drawWithCache` 圆角绘制与紧致底栏留白。
+2. **多窗口模式纯黑/柔暗影院僵尸窗口泄漏与卡顿根修（`ui/CinemaMultiWindow.kt` · `ui/Browse.kt` · `platform/LaunchActivity.kt` · `ui/Ambient.kt` · `CinemaMultiWindowTest.kt`）**
+   - 根除 `FULL_SPACE` 下依赖 `restoreWindowContainer` 在 `closeStage()` 后抛出 `IllegalStateException: There is no stage open` 触发重复 `openWindowContainer` 泄漏僵尸 `LaunchActivity` 的恶性缺陷；统一改为全模式 `CLOSE_BROWSE`（`PureVideoAppStore` 完整保留内存片库状态）、复用固定 `BROWSE_WINDOW_TAG = "primary"`、在 `REOPEN_BROWSE_CENTERED` 与系统底栏关闭链路补齐异步容器关闭/重建同步等待与单活 `LaunchActivity` 守卫，以及 `SHARED_SPACE` 下跳过冗余 `closeStage()`。
+3. **B 站视频详情页评论空间弹窗统一、最新排序与点赞动效修复（`ui/BiliDetail.kt` · `ui/BiliInteractions.kt` · `ui/BiliWings.kt` · `ui/SpatialFeedback.kt` · `core/source/Bili.kt` · `core/source/bili/BiliFeed.kt` · `core/source/bili/BiliParsers.kt` · `CoreTest.kt`）**
+   - 将 B 站视频详情页评论弹窗统一迁移至 `ObsidianSheet` 空间浮层，补齐层次感与一致关闭交互；修复评论弹窗切换「最新」排序未即时生效的问题；将原位 `SpatialActionBurstLayer` 锚定为零尺寸占位并抬升至滚动列表上方，彻底解决点赞特效撑大评论行或被边界裁切。
 
 ---
 
