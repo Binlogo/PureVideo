@@ -539,9 +539,13 @@ fun BiliUgcDetailView(
                             }
                         }
 
-                        VideoDetailCover(hero, winW, onPlay = {
-                            l.play(hero, at = hero.progress.takeIf { it > 0L })
-                        }) {
+                        VideoDetailCover(
+                            hero = hero,
+                            winW = winW,
+                            onPlay = {
+                                l.play(hero, at = hero.progress.takeIf { it > 0L })
+                            },
+                        ) {
                             Art(l.s, hero.art.ifBlank { hero.banner }, Modifier.fillMaxSize(), wideCard = true)
                         }
                     }

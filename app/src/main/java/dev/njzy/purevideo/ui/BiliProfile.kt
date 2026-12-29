@@ -957,12 +957,13 @@ internal fun CreatorCard(
         modifier
             .height(78.dp)
             .spatialHoverEffectGroup(hoverGroup)
-            .silentClick("$label ${e.name}") { l.open(e, "detail") }
             .spatialHoverEffect {
                 animation(tween(durationMillis = 150, easing = FastOutSlowInEasing)) {
                     scale(if (it.isActive) 1.02f else 1f)
                 }
             }
+            .clip(shape)
+            .silentClick("$label ${e.name}") { l.open(e, "detail") }
     ) {
         Box(
             Modifier.matchParentSize()
@@ -1318,8 +1319,12 @@ fun BiliLiveView(l: Library, winW: Dp) {
 
         // 4. 4-Column 16:9 Live Room Grid
         entryGrid(
-            0, "live", rooms, cols, 16.dp,
-            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+            sectionIndex = 0,
+            sectionName = "live",
+            entries = rooms,
+            columns = cols,
+            spacing = 16.dp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
         ) { room ->
             BiliLiveRoomCard(l, room, Modifier.weight(1f))
         }
@@ -1553,7 +1558,13 @@ fun BiliPopularView(l: Library, winW: Dp, winH: Dp = 900.dp) {
                         }
                     }
                 }
-                entryGrid(0, activeId, entries, cols, 15.dp) { entry ->
+                entryGrid(
+                    sectionIndex = 0,
+                    sectionName = activeId,
+                    entries = entries,
+                    columns = cols,
+                    spacing = 15.dp,
+                ) { entry ->
                     BiliVideoCard(l, entry, "detail", Modifier.weight(1f))
                 }
 
@@ -2175,7 +2186,13 @@ fun BiliPersonalView(l: Library, winW: Dp, winH: Dp = 900.dp) {
                                 }
                             }
                         } else {
-                            entryGrid(0, rawFilter, entries, gridCols, 14.dp) { entry ->
+                            entryGrid(
+                                sectionIndex = 0,
+                                sectionName = rawFilter,
+                                entries = entries,
+                                columns = gridCols,
+                                spacing = 14.dp,
+                            ) { entry ->
                                 when {
                                     isPosterWall -> BiliPosterCard(l, entry, Modifier.weight(1f))
                                     isFollowingList -> CreatorCard(l, entry, Modifier.weight(1f))
