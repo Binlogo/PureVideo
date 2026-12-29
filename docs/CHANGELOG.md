@@ -1,7 +1,39 @@
-# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.51`）
+# PureVideo 完整版本变更归档（`v1.0.0` → `v1.0.52`）
 
-> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.51` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
+> 本文件完整归档 PureVideo 自 `v1.0.0` 至 `v1.0.52` 的历次正式版功能清单、B3110 真机硬件实证数据、性能基准对比与空间实拍验收矩阵。  
 > 最新正式版交付概要请见根目录 [REPORT.md](../REPORT.md)。
+
+---
+
+## `v1.0.52` 播放器空间双翼与无缝连播升级、B 站悬浮侧栏与 PGC 筛选、Emby 媒体库管理及全端细节焕新（2026-12-29）
+
+<!-- release-notes:start -->
+### 播放器空间体验与连播升级
+- **两翼几何与控制栏精修**：升级左右翼板自适应凹面倾角与 `680–920 dp` 充裕动态高度；统一控制栏左上角及错误遮罩返回按钮为「`← 返回`」；多窗口呼出或收起独立片库窗新增轻盈空间提示音
+- **B 站单键常驻双翼与智能选集**：左下角合一为「双翼」开关并支持跨片持久化记忆（直播自动兼容）；双翼常驻时底栏与系统底标自动淡出、轻点银幕仅切底栏不关双翼；左翼顶部固定呈现封面/简介/UP 主/纯图标互动栏，仅下方列表独立滚动；全类型选集支持智能定位滚动（当前集已在一屏可见时不乱滚）与倒序跨集保留
+- **片尾 5 秒提前倒计时无缝连播与激活提示根修**：剧集、番剧、分 P、合集与相关推荐在片尾剩余 5 秒提前弹出连播倒计时，播完零停顿无缝切入下一集（自动与「跳过片尾」互斥防冲突）；根修右上角杜比视界/HDR 激活提示因状态重组偶发卡滞不消失的问题
+
+### B 站浏览与视觉全面焕新
+- **极简空间导航与左外侧悬浮侧栏**：顶栏左侧来源切换精简为 `48 dp` 纯圆磨砂浮球；「热门」与「我的」侧栏升级为主窗左外侧悬浮空间侧栏（主窗保持居中全宽 4 列，双窗右侧自适应避让间距，未登录态极简无冗余）
+- **空间下拉刷新、PGC 多维筛选与细节精修**：重构下拉刷新为 `+Z` 悬浮磨砂水晶球与彻底防卡死回弹；电影/番剧/国创/电视剧/纪录片 5 大 PGC 索引页支持动态多维排序与筛选；直播页「正在直播的关注」默认置顶无需上滑；详情页空简介顶对齐、长简介点击弹出空间浮层阅读全文；重绘经典「`币`」标与空心/实心五角星收藏图标
+
+### Emby / Jellyfin 媒体库管理与系统适配
+- **按来源自由编排媒体库**：在「更多 → 常用 → 媒体来源 → 媒体库顺序与显示」中实时调整顶栏与首页媒体库顺序及显隐（按来源独立持久化，子页调整返回首页自动刷新，且自动跳过隐藏库的最近添加请求）
+- **B3110 OS 6.4 眼动 Hover 圆角裁剪优化**：全端对齐 PICO OS 6.4 眼控注视裁剪规范，彻底消除圆角按钮、筛选胶囊、侧栏条目与互动控件注视时的直角白边（详见 [PR #10](https://github.com/njzydark/PureVideo/pull/10)）
+<!-- release-notes:end -->
+
+> 正式版 `v1.0.52` (`versionCode = 152`) · 字节数 `55,281,391` B（`52.72 MiB`） · SHA-256 `a1bd056da8a0bb1f8cfda61b29e1d88a89f9b3c2090a8641494f0d1f8dd0608a` · JVM 单测 `255 / 255 PASS`（`CoreTest` 184 + `BiliHighBitrateStreamingTest` 16 + `CinemaMultiWindowTest` 16 + `SpatialOnboardingTest` 6 + `SmbServerRootTest` 5 + `UpdatePolicyTest` 28） · 全部 15 个 `arm64-v8a` `.so` 通过 16 KiB `PT_LOAD` 对齐校验 · 无私钥 Vibe Lab 合规门禁 0 违规权限。
+
+1. **播放器空间双翼、片尾无缝连播、选集智能滚动与右上角激活提示根修（`ui/OverlayLayout.kt` · `ui/Cinema.kt` · `ui/Controls.kt` · `ui/BiliWings.kt` · `ui/SeriesWing.kt` · `ui/SpatialSoundEffects.kt` · `core/model/Models.kt` · `core/storage/Vault.kt` · PR [#10](https://github.com/njzydark/PureVideo/pull/10)）**
+   - **空间双翼几何与持久化常驻解耦**：按真实观看距离 `atan` 曲线重标定自适应凹面倾角（`12.2°–28°`）并将动态高度提升至宽屏 `680–920 dp`（竖屏等比收敛）；统一控制栏左上角及错误遮罩返回按钮为 `← 返回`；合并 B 站左下角入口为单键「双翼」（持久化 `biliDualWings`，直播自动兼容），通过 `isPersistentBiliDualWingsActive` / `hasBlockingPlayerDrawer` / `resolvePlayerScreenTapAction` / `resolvePlayerLockTransition` 将常驻双翼与阻塞式设置抽屉解耦，保障底控与 `CaptionBar` 3.5 秒自动淡出、轻点银幕只切底控且锁屏不丢持久化偏好。
+   - **左翼顶栏固定、智能选集定位与倒序跨集保留**：B 站左翼重构为顶部固定区（封面、标题、可展开简介、UP 主空间直达与纯图标赞/币/藏/三连）+ 独立滚动下方列表；新增 `shouldAutoScrollToListItem` / `resolveBiliWingActiveListIndex` 与按作用域键（`biliPartsOrderScopeKey` / `biliSeasonOrderScopeKey` / `seriesOrderScopeKey`）持久化的正倒序记忆，当前集已在视口内时不乱滚且跨集切换自动保持倒序。
+   - **片尾 5 秒提前倒计时零停顿连播、多窗提示音与 DV/HDR Toast 防抖根修**：新增 `resolveAutoNextCandidate` / `resolvePreEndAutoNextCountdownSec` / `shouldResetAutoNextDismissalOnSeek`，在剧集、番剧、分 P、合集与相关推荐播至片尾剩余 5 秒（按当前倍速换算真实秒数）提前呈现倒计时并在播完零停顿切集（自动与「跳过片尾」互斥，短视频保持播后 3 秒倒计时）；多窗口呼出/收起片库接入 `SpatialSoundEffects` 程序化提示音；抽象 `reduceActivationToastTrigger` / `reduceActivationToastTimeout`（`4,200 ms`）彻底消除右上角杜比视界/HDR 激活提示因重组反复重置计时导致的卡滞不消问题。
+2. **B 站极简来源浮球、悬浮空间侧栏、`+Z` 水晶球下拉刷新、5 大 PGC 多维筛选与视觉重绘（`ui/Browse.kt` · `ui/BiliProfile.kt` · `ui/BiliDetail.kt` · `ui/BiliInteractions.kt` · `ui/FileBrowser.kt` · `ui/Icons.kt` · `ui/CinemaMultiWindow.kt` · `core/source/bili/BiliFeed.kt` · `core/source/bili/BiliLive.kt` · `core/source/bili/BiliParsers.kt`）**
+   - **顶栏来源浮球与左外侧悬浮侧栏**：顶栏左侧来源切换精简为 `48 dp` 纯圆烟熏浮球；「热门」与「我的」升级为主窗左外侧悬浮空间侧栏 `BiliBrowseLeftRailAugment`（`+10°` 内倾、`heightIn(max)` 贴合内容高度、`resolveBrowsePlacementOffsetDp` 在双窗右侧自动扩至 `220 dp` 防重叠，未登录态不挂载侧栏并呈现极简扫码引导；已登录态顶部指标栏切栏零闪烁）。
+   - **`+Z` 水晶球下拉刷新与防卡死回弹**：以 `PullGestureRuntime` 重构 `SpatialPullToRefreshBox` 为 `+Z` 悬浮磨砂水晶球 + 单色彗星弧 + 橡皮筋阻尼回弹，通过 `resolvePullReleaseOutcome` / `shouldForcePullReboundOnStateChange` 根除松手或状态切换时卡滞不回弹。
+   - **PGC 动态筛选、直播关注置顶与详情/图标焕新**：接入 `pgc/season/index/condition` 为电影/番剧/国创/电视剧/纪录片 5 大索引页补齐动态多维排序与条件筛选；直播页合并「正在直播的关注」与分区栏至索引 0 统一头项默认置顶；修复详情页空简介时 UP 主胶囊漂移并支持长简介点击呼出 `ObsidianSheet` 阅读全文；重绘经典「`币`」图标与空心/实心五角星收藏图标。
+3. **Emby / Jellyfin 媒体库顺序显隐管理与 B3110 OS 6.4 眼动 Hover 裁剪规范（`ui/Dialogs.kt` · `ui/Library.kt` · `core/source/Emby.kt` · `core/model/Models.kt` · `core/storage/Vault.kt` · `CoreTest.kt` · `CinemaMultiWindowTest.kt`）**
+   - 新增按 `sourceId` 持久化的 `EmbyLibraryDisplayPref`（`orderEmbyViewsForManagement` / `applyEmbyViewPreferences`）与 `DirtyEmbyHomeTracker`，在「更多 → 常用 → 媒体来源 → 媒体库顺序与显示」支持实时排序与显隐切换，子页修改返回首页自动刷新并跳过隐藏库最近添加请求；同步补齐全端 `.spatialHoverEffectGroup` → `.clip(shape)` → `.silentClick` 顺序以对齐 B3110 OS 6.4 `NodeCoordinator.invalidateLayerInteractable` 裁剪约束，新增 15 项回归单测使总单测提升至 `255 / 255 PASS`。
 
 ---
 

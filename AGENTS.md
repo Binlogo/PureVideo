@@ -1,6 +1,6 @@
 # PureVideo — AI Engineering Handbook (`AGENTS.md`)
 
-> Single source of truth for AI coding agents working in `PureVideo` (**`v1.0.51` / `versionCode = 151`**).
+> Single source of truth for AI coding agents working in `PureVideo` (**`v1.0.52` / `versionCode = 152`**).
 > Keep this handbook high-signal and scannable; load deep specs from `docs/` on demand.
 
 ---
@@ -15,7 +15,7 @@
 
 ---
 
-## 2. Task Routing Map (`v1.0.51`)
+## 2. Task Routing Map (`v1.0.52`)
 
 | Task domain | Load doc first | Primary source files |
 | --- | --- | --- |
@@ -36,7 +36,7 @@
 ## 3. Canonical Offline Commands
 
 ```bash
-# 1. JVM unit tests (240 tests across CoreTest + BiliHighBitrateStreamingTest + CinemaMultiWindowTest + SpatialOnboardingTest + SmbServerRootTest + UpdatePolicyTest) + signed R8 Release APK
+# 1. JVM unit tests (255 tests across CoreTest + BiliHighBitrateStreamingTest + CinemaMultiWindowTest + SpatialOnboardingTest + SmbServerRootTest + UpdatePolicyTest) + signed R8 Release APK
 ./gradlew :app:testReleaseUnitTest :app:assembleRelease --offline
 
 # 2. Deterministic Release gate (CoreTest + aapt2 + apksigner v3 + zipalign 16 KiB + 15x .so ELF 0x4000)
@@ -69,9 +69,10 @@ bash scripts/cleanup_emulator.sh
    - **NEVER** open a second `Stage` while one is alive (`SpatialContainerManager.findAliveStage()` leaks dual stages and locks PICO's immersion slider in `FULL_SPACE`). Use ONE `CINEMA_DIM_STAGE_ID` (`StageStyle.Mixed`) with inner 12.0m directional curtain sphere + outer 12.2m `BlendingMode.OPAQUE` `#000000` seal enabled at `shouldSealPureBlackVoidDome()` (`dim >= 0.995 && pureBlackBlend >= 0.995 && sweepProgress >= 0.999`).
    - **Empirical SDK Sphere/Texture Pitfalls**: `MeshResource.createSphere` wraps UV `v` along longitude (not latitude), and `TextureResource.create(Bitmap)` vertically flips `V` in OpenGL (`y = 0 -> v = 1`). MUST use the procedural `-Z → +Z` polar UV sphere (`buildDirectionalCurtainSphereGeometry()` + `MeshResource.createWithMeshModel`) AND `PICO_BITMAP_TEXTURE_V_FLIPPED = true` for the `4×256` triangular-dithered curtain sweep (enter front→back `760 ms`, exit back→front `680 ms`; Dimmed↔Pure Black `580 / 540 ms`).
    - Toggle hands live via `LocalStageUpperLimbRenderModelManager.setUpperLimbRenderMode(...)` (`pureBlackHideHands = false` default). On exit to Passthrough/Browse, verify `getSelfSpaceState() == SpaceState.SHARED_SPACE`.
-4. **Single-Layer Neutral Smoked Glass, Multi-Density Icons & `CustomHover` Ordering**:
+4. **Single-Layer Neutral Smoked Glass, Multi-Density Icons & B3110 OS 6.4 Hover Clip Ordering (`v1.0.52`)**:
    - `Modifier.backgroundMaterial` wraps content once (never sibling overlay, never double-stacked, neutral charcoal `#030305`/`#020204`).
-   - `.spatialHoverEffect { ... }` MUST precede `.clip`/`.background`/`.border`. Never use default white-fog `.spatialHoverEffect()` on poster cards or deprecated `Modifier.touch()`. Both `horizontalScroll(...)` and `zOffset { ... }` clip scaled children (`1.045f`) to tight layout bounds — ALWAYS add `6–10 dp` inner padding *inside* `horizontalScroll`/`zOffset` (or use non-clipping `FlowRow`).
+   - `.spatialHoverEffect { ... }` MUST precede `.clip`/`.background`/`.border`. Never use default white-fog `.spatialHoverEffect()` on poster cards or deprecated `Modifier.touch()`.
+   - **CRITICAL B3110 OS 6.4 Eye-Gaze Hover Clipping Rule (`NodeCoordinator.invalidateLayerInteractable`)**: For any rounded/pill interactive control, ALWAYS order **`.spatialHoverEffectGroup(...)` → `.clip(shape)` → `.silentClick` / clickable** (keeping zero-size `SpatialActionBurstLayer` unclipped outside `.clip`) so PICO OS 6.4 eye-gaze highlight strictly clips to the rounded silhouette and never leaks rectangular white corners. Both `horizontalScroll(...)` and `zOffset { ... }` clip scaled children (`1.045f`) to tight layout bounds — ALWAYS add `6–10 dp` inner padding *inside* `horizontalScroll`/`zOffset` (or use non-clipping `FlowRow`).
    - Keep all **5** launcher mipmap densities (`mdpi` / `hdpi` / `xhdpi` / `xxhdpi` / `xxxhdpi` in `app/src/main/res/mipmap-*`) so B3110 native `320 dpi` (`xhdpi`) and Dock scaling never fall back to blurry/stale icons.
 5. **3D Gaze Tap, Window Aspect Convergence, Zero-Jank Exit, CaptionBar Sync & Static Constraints (`v1.0.34` / `v1.0.40`)**:
    - `videoEntity` owns `CollisionComponent` (updated on resize/crop) + `InteractableComponent`, deduplicated via `shouldAcceptScreenTap()` (`240 ms`).
@@ -136,7 +137,7 @@ bash scripts/cleanup_emulator.sh
 
 ## 5. Definition of Done
 
-- [ ] Changes cleanly scoped; `./gradlew :app:testReleaseUnitTest :app:assembleRelease --offline` 100% PASS (**240 tests**).
+- [ ] Changes cleanly scoped; `./gradlew :app:testReleaseUnitTest :app:assembleRelease --offline` 100% PASS (**255 tests**).
 - [ ] `bash scripts/verify_release.sh` PASS (release `CoreTest`, v3 signature, 16 KiB ZIP, all 15 `.so` `PT_LOAD 0x4000`, 5 launcher mipmap densities intact).
 - [ ] Real spatial screenshots (`--spatial --size 1920x1080`) inspected when UI/optics/rendering changed; `bash scripts/cleanup_emulator.sh` executed after emulator runs.
 - [ ] On version release: bump `versionCode`/`versionName` (`app/build.gradle.kts`, `Dialogs.kt`, `Http.kt`), verify APK byte-size + SHA-256 parity (or tag `vX.Y.Z` for `.github/workflows/release.yml`), and update `REPORT.md` + `docs/CHANGELOG.md`.
