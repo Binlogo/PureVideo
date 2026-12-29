@@ -7,6 +7,7 @@ import dev.njzy.purevideo.core.model.*
 import dev.njzy.purevideo.core.offline.OfflineDownloadManager
 import dev.njzy.purevideo.core.offline.OfflineTask
 import dev.njzy.purevideo.core.source.*
+import dev.njzy.purevideo.core.source.extension.*
 import dev.njzy.purevideo.core.storage.Vault
 import dev.njzy.purevideo.core.update.AppUpdateManager
 import dev.njzy.purevideo.player.PrewarmedMvcRegistry
@@ -152,7 +153,7 @@ fun shouldUseInlineEmptyPageError(
     sourceKind: Kind,
     isDetail: Boolean,
     hasPageContent: Boolean,
-): Boolean = sourceKind == Kind.BILI && !isDetail && !hasPageContent
+): Boolean = (sourceKind == Kind.BILI || sourceKind == Kind.EXTENSION) && !isDetail && !hasPageContent
 
 class Frame(val node: NavigationNode, val detail: Entry? = null) {
     var page by mutableStateOf(Page(emptyList()))
@@ -187,7 +188,7 @@ class Shelf(
                     when {
                         source.kind == Kind.OFFLINE -> "离线缓存"
                         source.caps.files -> "根目录"
-                        source.kind == Kind.BILI -> "推荐"
+                        source.kind == Kind.BILI || source.supports("shuffle") -> "推荐"
                         else -> "首页"
                     },
                 )
@@ -197,10 +198,12 @@ class Shelf(
     var rawViews by mutableStateOf(listOf<NavigationNode>())
     var embyViewsPref by mutableStateOf(initialEmbyViewsPref)
     var sort by mutableIntStateOf(0)
+    internal val extension by lazy { ExtensionSource(source) }
     val bili by lazy { Bili(source, onCredentialsUpdated) }
 }
 
 class Library(val ctx: Context, val scope: CoroutineScope) {
+    init { ExtensionRegistry.initialize(ctx) }
     val vault = Vault(ctx)
     val offline = OfflineDownloadManager.get(ctx)
     val updateManager = AppUpdateManager.get(ctx)
@@ -208,7 +211,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     val offlineSource = SourceInstance(Kind.OFFLINE, "离线缓存", id = "offline")
     val sources =
         mutableStateListOf(guest, offlineSource).apply {
-            addAll(vault.sources().filterNot { it.kind == Kind.OFFLINE })
+            addAll(vault.sources().filterNot {
+                it.kind == Kind.OFFLINE || (it.kind == Kind.EXTENSION && !ExtensionSource.isConnected(it))
+            })
         }
     private fun createShelf(src: SourceInstance): Shelf =
         Shelf(
@@ -294,7 +299,20 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         private set
 
     // Spatial Cinema Sleeves Onboarding & Source Portal state
-    val portalItems: List<SourcePortalItem> = buildSourcePortalItems()
+    internal var extensions by mutableStateOf(ExtensionRegistry.discover())
+        private set
+    var portalItems by mutableStateOf(sourcePortalItems(extensions))
+        private set
+
+    fun refreshExtension() {
+        extensions = ExtensionRegistry.discover()
+        val next = sourcePortalItems(extensions)
+        if (next == portalItems) return
+        val focused = portalItems.getOrNull(portalFocusedIndex)?.id.orEmpty()
+        portalItems = next
+        portalFocusedIndex = resolveDefaultPortalFocusIndex(next, focused)
+    }
+
     var onboardingPortalMode by mutableStateOf<OnboardingPortalMode?>(null)
         private set
     var portalPhase by mutableStateOf(PortalTransitionPhase.INACTIVE)
@@ -327,6 +345,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     }
 
     fun openAddSourcePortal() {
+        refreshExtension()
         if (
             portalPhase == PortalTransitionPhase.PORTAL_ACTIVE ||
                 portalPhase == PortalTransitionPhase.ENTERING_FROM_LIB
@@ -929,6 +948,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                     user = existing.user,
                     secret = newSecret,
                     accountScope = existing.accountScope,
+                    extensionFeatures = existing.extensionFeatures,
                     id = existing.id,
                 )
             vault.save(updated)
@@ -937,18 +957,28 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     }
 
     fun add(source: SourceInstance) {
+        if (source.kind == Kind.EXTENSION && !ExtensionSource.isConnected(source)) {
+            error = "请重新连接来源"
+            return
+        }
+        if (source.kind == Kind.EXTENSION && sources.any {
+                it.kind == Kind.EXTENSION && it.root == source.root && it.accountScope != source.accountScope
+            }) {
+            error = "请先从设置中移除旧的扩展来源，再连接新账号"
+            return
+        }
         vault.setOnboardingDismissed(true)
         PureVideoAppStore.consumeInitialLoad()
         val shouldExitPortal = isPortalActive
         // In-place credential refresh when re-scanning an existing logged-in account (prevents duplicate sources)
         val existingIdx =
             if (
-                source.kind == Kind.BILI &&
-                    source.accountScope.isNotBlank() &&
-                    source.accountScope != "guest"
+                source.kind == Kind.EXTENSION ||
+                    (source.kind == Kind.BILI && source.accountScope.isNotBlank() && source.accountScope != "guest")
             ) {
                 sources.indexOfFirst {
-                    it.kind == Kind.BILI &&
+                    it.kind == source.kind &&
+                        (source.kind != Kind.EXTENSION || it.root == source.root) &&
                         it.id != guest.id &&
                         it.accountScope == source.accountScope
                 }
@@ -964,6 +994,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                     user = source.user.ifBlank { existing.user },
                     secret = source.secret,
                     accountScope = existing.accountScope,
+                    extensionFeatures = source.extensionFeatures,
                     id = existing.id,
                 )
             vault.save(updated)
@@ -1041,7 +1072,19 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     fun remove() {
         if (s.id == guest.id || s.id == offlineSource.id) return
         val old = s
-        choose(guest)
+        if (old.kind == Kind.EXTENSION) {
+            if (target?.source?.id == old.id) {
+                error = "请先关闭正在播放的视频"
+                return
+            }
+            task({ ExtensionSource.forget(old) }) { removeLocal(old) }
+            return
+        }
+        removeLocal(old)
+    }
+
+    private fun removeLocal(old: SourceInstance) {
+        if (s.id == old.id) choose(guest)
         shelves.remove(old.id)
         dirtyEmbyHomeTracker.clear(old.id)
         sources.remove(old)
@@ -1087,7 +1130,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val reqSeq = f.requestGate.beginPrimaryRequest()
         val id = f.node.id
         val sortSnapshot = sh.sort
-        val previous = f.page.sections.firstOrNull()?.entries.orEmpty()
+        val current = f.page
+        val previous = current.sections.firstOrNull()?.entries.orEmpty()
+        val filter = f.filterId
         if (src.kind == Kind.BILI && (id == "fav" || id == "me")) {
             sh.bili.clearFavCache()
         }
@@ -1097,6 +1142,12 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                     val page =
                         withContext(Dispatchers.IO) {
                             when (src.kind) {
+                                Kind.EXTENSION ->
+                                    if (src.supports("shuffle") && id == "home" && f.detail == null && previous.isNotEmpty()) {
+                                        nextExtensionRecommendations(current) { sh.extension.page("home", null) }
+                                    } else {
+                                        sh.extension.page(id, f.detail, filter)
+                                    }
                                 Kind.BILI ->
                                     f.detail?.let { sh.bili.detail(it, f.seasonId) }
                                         ?: sh.bili.feed(
@@ -1174,13 +1225,11 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val f = frame
         if (more) {
             if (f.loadingMore || f.refreshing || busy || !f.page.next) return
-            val nowMs = android.os.SystemClock.elapsedRealtime()
-            if (nowMs - f.lastAutoLoadAtMs < 450L) return
-            f.lastAutoLoadAtMs = nowMs
             val id = f.node.id
             val p = f.number + 1
             val sortSnapshot = sh.sort
             val anchorSeq = f.requestGate.beginLoadMore()
+            val continuation = f.page.loadNextPage
             val previous = f.page.sections.firstOrNull()?.entries.orEmpty()
             f.loadingMore = true
             f.loadMoreError = false
@@ -1188,9 +1237,13 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
             f.moreJob =
                 scope.launch {
                     try {
+                        // A fast response may leave the end visible without another scroll event.
+                        delay(f.lastAutoLoadAtMs + 450L - android.os.SystemClock.elapsedRealtime())
+                        f.lastAutoLoadAtMs = android.os.SystemClock.elapsedRealtime()
                         val page =
                             withContext(Dispatchers.IO) {
-                                when (src.kind) {
+                                val next = when (src.kind) {
+                                    Kind.EXTENSION -> requireNotNull(continuation).invoke()
                                     Kind.BILI ->
                                         sh.bili.feed(
                                             id,
@@ -1204,18 +1257,14 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                                     Kind.JELLYFIN -> Emby(src).page(id, p, f.node.type, sortSnapshot)
                                     else -> f.page
                                 }
+                                next.copy(sections = next.sections.map { section ->
+                                    section.copy(entries = mergePageEntries(previous, section.entries))
+                                })
                             }
                         if (frame === f && f.requestGate.isLoadMoreCurrent(anchorSeq)) {
                             f.number = p
                             f.cursor = page.cursor
-                            val mergedSections =
-                                page.sections.map {
-                                    it.copy(
-                                        entries =
-                                            (previous + it.entries).distinctBy { e -> e.id }
-                                    )
-                                }
-                            val newCount = mergedSections.firstOrNull()?.entries?.size ?: previous.size
+                            val newCount = page.sections.firstOrNull()?.entries?.size ?: previous.size
                             if (newCount <= previous.size) {
                                 f.consecutiveEmptyLoads++
                             } else {
@@ -1223,7 +1272,6 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                             }
                             f.page =
                                 page.copy(
-                                    sections = mergedSections,
                                     next = page.next && f.consecutiveEmptyLoads < 2,
                                     profileHeader = page.profileHeader ?: f.page.profileHeader,
                                     upList = page.upList.ifEmpty { f.page.upList },
@@ -1263,6 +1311,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         task(
             work = {
                 when (src.kind) {
+                    Kind.EXTENSION -> sh.extension.page(id, f.detail, f.filterId)
                     Kind.BILI ->
                         f.detail?.let { sh.bili.detail(it, f.seasonId) }
                             ?: sh.bili.feed(
@@ -1348,6 +1397,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     fun selectFilter(filterId: String) {
         val f = frame
         if (f.filterId == filterId) return
+        if (s.kind == Kind.EXTENSION && f.node.id == "me") {
+            f.page = Page(emptyList(), profileHeader = f.page.profileHeader)
+        }
         f.filterId = filterId
         f.cursor = ""
         f.number = 1
@@ -1386,7 +1438,8 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                             (frame.node.id == "me" &&
                                 (frame.filterId.isBlank() || frame.filterId.startsWith("history"))))
                 val resumeAt =
-                    if (isBiliHistory && e.progress > 0L) e.progress
+                    if (s.kind == Kind.EXTENSION && frame.node.id == "me" && frame.page.selectedFilterId == "history" && e.progress > 0L) e.progress
+                    else if (isBiliHistory && e.progress > 0L) e.progress
                     else null
                 play(e, at = resumeAt)
             }
@@ -1490,7 +1543,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val prefAudio = vault.get("bili_pref_audio").toIntOrNull() ?: 0
         val effectiveQueue =
             episodeQueue.ifEmpty {
-                if (src.isMediaServer && isActiveBrowseShelf && e.itemType == "Episode") {
+                if (src.kind == Kind.EXTENSION && isActiveBrowseShelf) {
+                    frame.page.extensionQueue(e)
+                } else if (src.isMediaServer && isActiveBrowseShelf && e.itemType == "Episode") {
                     frame.page.sections.firstOrNull()?.entries.orEmpty().filter { it.itemType == "Episode" }
                 } else {
                     emptyList()
@@ -1522,6 +1577,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                         offline.buildLocalOverrideTarget(baseTarget, completedLocal)
                     } else {
                         when (src.kind) {
+                            Kind.EXTENSION -> sh.extension.play(e, effectiveQueue)
                             Kind.BILI -> sh.bili.play(e, prefQn, prefAudio)
                             Kind.EMBY,
                             Kind.JELLYFIN -> Emby(src).play(e, effectiveQueue)

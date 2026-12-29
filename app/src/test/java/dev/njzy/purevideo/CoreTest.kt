@@ -312,6 +312,19 @@ import probe.AuthReader
 
 class CoreTest {
     @Test
+    fun refreshingProtocolTargetRetainsFactoryWithoutOpeningStream() {
+        val target = PlaybackTarget(
+            source = SourceInstance(Kind.LINK, "Test"),
+            item = Entry("sample", "Test"),
+            url = "test://sample",
+            mediaSourceFactory = { error("Unexpected eager load") },
+        )
+        val retry = refreshPlaybackTarget(target)
+        assertTrue(target.mediaSourceFactory === retry.mediaSourceFactory)
+        assertEquals(target.key, retry.key)
+    }
+
+    @Test
     fun isolation() {
         val a = listOf("A", "B", "C", "D", "E")
         val key = historyKey(*a.toTypedArray())

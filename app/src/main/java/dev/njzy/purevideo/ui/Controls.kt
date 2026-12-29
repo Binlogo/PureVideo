@@ -268,7 +268,7 @@ fun Controls(a: Session, windowWidth: Dp, offsets: PlayerAugmentOffsets) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            if (isBili && resTag != null) {
+                            if ((isBili || a.t.videoHeights.size > 1) && resTag != null) {
                                 val qGroup = remember { SpatialHoverEffectGroup.obtain() }
                                 val qShape = RoundedCornerShape(4.5.dp)
                                 val qActive = a.panel == "画质"
@@ -1183,6 +1183,7 @@ fun Adjust(a: Session, offsets: PlayerAugmentOffsets) {
                 add("银幕")
                 add("画质与声音")
             } else {
+                if (t.videoHeights.isNotEmpty()) add("画质")
                 add("银幕")
                 add("字幕")
                 add("音轨")
@@ -1291,7 +1292,17 @@ fun Adjust(a: Session, offsets: PlayerAugmentOffsets) {
                     }
 
                     when (a.panel) {
-                        "画质" -> BiliQualityContent(a)
+                        "画质" -> if (t.source.kind == Kind.EXTENSION) {
+                            ObsidianSectionHeader("画质档位（仅当前视频）")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                t.videoHeights.forEach { height ->
+                                    ObsidianOptionRow(
+                                        title = if (height == 2160) "4K · 2160p" else "${height}p",
+                                        selected = height == t.selectedVideoQn,
+                                    ) { a.switchExtensionQuality(height) }
+                                }
+                            }
+                        } else BiliQualityContent(a)
                         "银幕" -> {
                             val isMvcDisc = t.title?.stereo == true
                             val screenVis =

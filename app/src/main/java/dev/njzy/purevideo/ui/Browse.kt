@@ -549,6 +549,7 @@ private fun sourceIcon(kind: Kind): ImageVector =
         Kind.DAV -> PVIcons.BrandWebDav
         Kind.SMB -> PVIcons.SmbServer
         Kind.LOCAL -> icons.Folder
+        Kind.EXTENSION -> icons.PlayCircle
         Kind.LINK -> icons.Link
     }
 
@@ -573,31 +574,8 @@ fun TopNavBar(
             partitionNavLibraryNodes(l.shelf.nodes, activeId, maxInlineWithoutOverflow = 5)
         }
     val navTabs =
-        remember(s.id, s.kind, s.secret, libraryPartition.visibleNodes) {
-            buildList {
-                add(
-                    NavigationNode(
-                        "home",
-                        when {
-                            s.kind == Kind.OFFLINE -> "离线缓存"
-                            s.kind == Kind.BILI -> "推荐"
-                            s.caps.files -> "根目录"
-                            else -> "首页"
-                        },
-                    )
-                )
-                if (s.kind == Kind.BILI) {
-                    add(NavigationNode("discover", "发现"))
-                    add(NavigationNode("live", "直播"))
-                    add(NavigationNode("hot", "热门"))
-                    add(NavigationNode("dynamic", "动态"))
-                    add(NavigationNode("me", "我的"))
-                }
-                libraryPartition.visibleNodes.forEach { add(it) }
-                if (s.isMediaServer) {
-                    add(NavigationNode("fav", "收藏"))
-                }
-            }
+        remember(s.id, s.kind, s.secret, s.extensionFeatures, libraryPartition.visibleNodes) {
+            buildAllBrowseNavTabs(s, libraryPartition.visibleNodes)
         }
 
     val showUpdateOrb: Boolean
@@ -695,7 +673,7 @@ fun TopNavBar(
                         .background(Color.White.copy(alpha = 0.12f))
                 )
                 Glyph(
-                    sourceIcon(s.kind),
+                    if (s.kind == Kind.EXTENSION) l.extensionIcon(s.root) else sourceIcon(s.kind),
                     label = "切换来源 · ${sourcePillTitle(s)}",
                     color = Color.White.copy(alpha = 0.94f),
                     size = 20.dp,
@@ -2043,7 +2021,7 @@ internal fun resolveCardCoverOverlays(
 ): CardCoverOverlays {
     val showEpisodeBadge = isEmbyEpisodeCard && hasSubtitle
     val showBiliHistoryBadge = isBiliHistoryCard && hasSubtitle
-    val showDurationBadge = durationMs > 0 && (kind == Kind.BILI || isEmbyEpisodeCard)
+    val showDurationBadge = durationMs > 0 && (kind == Kind.BILI || kind == Kind.EXTENSION || isEmbyEpisodeCard)
     val showProgressBar = progressMs > 0 && durationMs > 0
     return CardCoverOverlays(
         showEpisodeBadge = showEpisodeBadge,
@@ -2252,7 +2230,11 @@ fun MediaCard(l: Library, e: Entry, sec: Section, m: Modifier) {
     }
 
     if (l.s.kind == Kind.BILI && e.itemType == "bili_up") {
-        BiliCreatorCard(l, e, m)
+        CreatorCard(l, e, m)
+        return
+    }
+    if (l.s.kind == Kind.EXTENSION && e.folder && e.itemType == "Channel") {
+        CreatorCard(l, e, m, label = "频道")
         return
     }
     if (l.s.kind == Kind.BILI && sec.wide && !(l.frame.detail != null && sec.action == "play")) {
@@ -2462,7 +2444,7 @@ fun MediaCard(l: Library, e: Entry, sec: Section, m: Modifier) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            } else if (l.s.isMediaServer && !sec.wide && e.subtitle.isNotBlank()) {
+            } else if ((l.s.isMediaServer && !sec.wide || l.s.kind == Kind.EXTENSION) && e.subtitle.isNotBlank()) {
                 PVText(
                     e.subtitle,
                     style =
@@ -2914,6 +2896,8 @@ fun Browse(l: Library) {
         }
     var pgcFilterExpanded by remember(f) { mutableStateOf(true) }
     var pgcMoreFiltersExpanded by remember(f) { mutableStateOf(false) }
+    val isExtensionFeed = l.s.kind == Kind.EXTENSION && !detail && p.hero == null
+    val isExtensionPersonal = isExtensionFeed && f.node.id == "me"
     val isEmbyCategory = l.s.isMediaServer && p.hero == null && !detail
     val showUtilityHeader =
         p.hero == null &&
@@ -2923,8 +2907,8 @@ fun Browse(l: Library) {
             p.hero == null &&
             p.filters.isNotEmpty() &&
             !(l.s.kind == Kind.BILI && f.node.id.startsWith("up:") && p.profileHeader != null)
-    val showBiliQuickBar =
-        isBiliFeed &&
+    val showFeedQuickBar =
+        (isBiliFeed || isExtensionFeed) &&
             !hasFilterStrip &&
             !showUtilityHeader &&
             !(f.node.id == "dynamic" && (p.upList.isNotEmpty() || p.profileHeader?.isLoggedIn == false))
@@ -2975,9 +2959,15 @@ fun Browse(l: Library) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val winW = maxWidth
         val winH = maxHeight
+        if (isExtensionPersonal) ExtensionPersonalRail(l, winH)
 
         if (l.s.kind == Kind.OFFLINE) {
             OfflineBrowseView(l = l, winW = winW)
+            return@BoxWithConstraints
+        }
+
+        if (l.s.kind == Kind.EXTENSION && detail && p.hero != null) {
+            ExtensionDetailView(l, p.hero, p.sections, winW)
             return@BoxWithConstraints
         }
 
@@ -3180,14 +3170,17 @@ fun Browse(l: Library) {
             )
         }
 
-        val biliRefreshLabel =
-            if (isBiliFeed && f.node.id == "home" && (f.filterId.isBlank() || f.filterId == "home")) "换一换"
-            else "刷新"
+        val feedRefreshLabel =
+            when {
+                isExtensionFeed && l.s.supports("shuffle") && f.node.id == "home" -> "换一换"
+                isBiliFeed && f.node.id == "home" && (f.filterId.isBlank() || f.filterId == "home") -> "换一换"
+                else -> "刷新"
+            }
 
         SpatialPullToRefreshBox(
-            enabled = isBiliFeed,
+            enabled = isBiliFeed || isExtensionFeed,
             isRefreshing = f.refreshing,
-            refreshLabel = biliRefreshLabel,
+            refreshLabel = feedRefreshLabel,
             onRefresh = { l.refresh() },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -3199,7 +3192,7 @@ fun Browse(l: Library) {
                     top =
                         when {
                             activeHero != null || showUtilityHeader -> 0.dp
-                            hasFilterStrip || showBiliQuickBar -> 14.dp
+                            hasFilterStrip || showFeedQuickBar -> 14.dp
                             else -> 24.dp
                         },
                     bottom = 40.dp,
@@ -3359,7 +3352,7 @@ fun Browse(l: Library) {
                         }
                         GlassIconButton(
                             icon = icons.Refresh,
-                            label = "刷新",
+                            label = feedRefreshLabel,
                             size = 36.dp,
                             iconSize = 17.dp,
                             subtle = true,
@@ -3484,7 +3477,7 @@ fun Browse(l: Library) {
                         }
                         if (!showUtilityHeader) {
                             Pill(
-                                name = biliRefreshLabel,
+                                name = feedRefreshLabel,
                                 icon = icons.Refresh,
                                 compact = true,
                             ) {
@@ -3493,7 +3486,7 @@ fun Browse(l: Library) {
                         }
                     }
                 }
-            } else if (showBiliQuickBar) {
+            } else if (showFeedQuickBar) {
                 item {
                     Row(
                         Modifier.fillMaxWidth()
@@ -3502,7 +3495,7 @@ fun Browse(l: Library) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         PVText(
-                            f.node.name,
+                            if (isExtensionPersonal) p.sections.firstOrNull()?.name.orEmpty() else f.node.name,
                             style =
                                 PicoTheme.typography.titleMedium.copy(
                                     fontSize = 15.5.sp,
@@ -3512,7 +3505,7 @@ fun Browse(l: Library) {
                         )
                         if (!showUtilityHeader) {
                             Pill(
-                                name = biliRefreshLabel,
+                                name = feedRefreshLabel,
                                 icon = icons.Refresh,
                                 compact = true,
                             ) {
@@ -3660,7 +3653,7 @@ fun Browse(l: Library) {
                         detail && p.seasons.isNotEmpty() && sec.name == "剧集"
                     val displaySectionName =
                         when {
-                            hideRedundantSeriesEpisodesHeader -> ""
+                            isExtensionFeed || hideRedundantSeriesEpisodesHeader -> ""
                             isDetailParts -> "选集"
                             else -> sec.name
                         }
@@ -3953,7 +3946,7 @@ fun Browse(l: Library) {
                 }
             }
 
-            if (p.hero == null && p.sections.all { it.entries.isEmpty() } && !l.busy && !(l.s.kind == Kind.BILI && f.node.id == "dynamic" && p.profileHeader?.isLoggedIn == false)) {
+            if (p.hero == null && !p.next && p.sections.all { it.entries.isEmpty() } && !l.busy && !(l.s.kind == Kind.BILI && f.node.id == "dynamic" && p.profileHeader?.isLoggedIn == false)) {
                 item {
                     val hasInlineErr = f.loadError.isNotBlank()
                     Column(
@@ -3967,7 +3960,18 @@ fun Browse(l: Library) {
                             size = 40.dp,
                         )
                         PVText(
-                            if (hasInlineErr) f.loadError else "暂无可浏览内容",
+                            when {
+                                hasInlineErr -> f.loadError
+                                l.s.kind != Kind.EXTENSION -> "暂无可浏览内容"
+                                isExtensionPersonal -> when (f.filterId) {
+                                    "channels" -> "尚未订阅频道"
+                                    "subscriptions" -> "订阅频道暂无可播放的视频"
+                                    "watchLater" -> "稍后再看中暂无可播放的视频"
+                                    else -> "当前账号暂无可显示的观看历史"
+                                }
+                                f.node.id.startsWith("q:") -> "未找到相关视频"
+                                else -> "暂无可播放的视频"
+                            },
                             style = PicoTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
                             color = PVColors.textSecondary,
                             maxLines = 3,

@@ -1,5 +1,7 @@
 package dev.njzy.purevideo.ui
 
+import dev.njzy.purevideo.core.source.extension.ExtensionDescriptor
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,6 +116,7 @@ data class SourcePortalItem(
     val action: PortalEntryAction = PortalEntryAction.OPEN_SHEET,
     val sheetName: String = "",
     val coverBadge: String = "",
+    val symbol: String = "",
 )
 
 const val DEFAULT_PORTAL_CENTER_ID = "builtin:emby"
@@ -193,6 +197,24 @@ val BUILT_IN_SOURCE_PORTAL_ITEMS: List<SourcePortalItem> =
             coverBadge = "CLOUD",
         ),
     )
+
+internal fun sourcePortalItems(extensions: List<ExtensionDescriptor>) =
+    buildSourcePortalItems(extensions.map { descriptor ->
+        val login = descriptor.activationUrl.isNotEmpty()
+        SourcePortalItem(
+            id = descriptor.portalId,
+            symbol = descriptor.symbol,
+            kind = Kind.EXTENSION,
+            title = descriptor.name,
+            subtitle = if (login) "视频扩展 · 设备码登录" else "视频扩展 · 无需登录",
+            accentTint = descriptor.accent,
+            ctaLabel = if (login) "登录 ${descriptor.name}" else "添加 ${descriptor.name}",
+            isPlugin = true,
+            action = PortalEntryAction.OPEN_SHEET,
+            sheetName = "连接扩展",
+            coverBadge = "VIDEO",
+        )
+    })
 
 fun buildSourcePortalItems(
     extraPlugins: List<SourcePortalItem> = emptyList(),
@@ -530,6 +552,7 @@ private fun portalBrandIcon(kind: Kind): ImageVector =
         Kind.EMBY -> PVIcons.BrandEmby
         Kind.JELLYFIN -> PVIcons.BrandJellyfin
         Kind.BILI -> PVIcons.BrandBilibili
+        Kind.EXTENSION -> icons.PlayCircle
         Kind.SMB -> PVIcons.SmbServer
         Kind.DAV -> PVIcons.BrandWebDav
         Kind.LOCAL -> icons.Folder
@@ -875,6 +898,7 @@ private fun portalSecondaryAccent(kind: Kind, fallback: Color): Color =
         Kind.EMBY -> Color(0xFF2DD4BF)
         Kind.JELLYFIN -> Color(0xFF00A4DC)
         Kind.BILI -> Color(0xFF23ADE5)
+        Kind.EXTENSION -> fallback
         Kind.SMB -> Color(0xFF7DD3FC)
         Kind.DAV -> Color(0xFF2DD4BF)
         Kind.LOCAL -> Color(0xFFF59E0B)
@@ -1294,7 +1318,7 @@ private fun PortalCollectorSleeve(
                     ) {
                         val iconSize = (lerpFloat(54f, 70f, focus) * scaleFactor).dp
                         Image(
-                            imageVector = portalBrandIcon(item.kind),
+                            imageVector = if (item.isPlugin) extensionSymbol(item.symbol) else portalBrandIcon(item.kind),
                             contentDescription = null,
                             modifier = Modifier.size(iconSize),
                             colorFilter =

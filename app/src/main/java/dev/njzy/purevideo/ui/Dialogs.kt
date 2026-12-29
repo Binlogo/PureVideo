@@ -315,6 +315,14 @@ private fun SheetRowItem(
     }
 }
 
+internal fun loginQrImage(url: String): ImageBitmap {
+    val bits = MultiFormatWriter().encode(url, BarcodeFormat.QR_CODE, 320, 320)
+    return Bitmap.createBitmap(
+        IntArray(320 * 320) { if (bits[it % 320, it / 320]) android.graphics.Color.BLACK else android.graphics.Color.WHITE },
+        320, 320, Bitmap.Config.ARGB_8888,
+    ).asImageBitmap()
+}
+
 @Composable
 fun Qr(l: Library) {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -323,19 +331,7 @@ fun Qr(l: Library) {
     LaunchedEffect(attempt) {
         try {
             val j = withContext(Dispatchers.IO) { qr() }
-            val bits =
-                MultiFormatWriter().encode(j.getString("url"), BarcodeFormat.QR_CODE, 320, 320)
-            image =
-                Bitmap.createBitmap(
-                        IntArray(320 * 320) {
-                            if (bits[it % 320, it / 320]) android.graphics.Color.BLACK
-                            else android.graphics.Color.WHITE
-                        },
-                        320,
-                        320,
-                        Bitmap.Config.ARGB_8888,
-                    )
-                    .asImageBitmap()
+            image = loginQrImage(j.getString("url"))
             status = "请使用哔哩哔哩 App 扫码登录"
             repeat(70) {
                 delay(2500)
@@ -512,6 +508,7 @@ fun Dialogs(l: Library, local: () -> Unit) {
                                 val icon =
                                     when (s.kind) {
                                         Kind.BILI -> PVIcons.BrandBilibili
+                                        Kind.EXTENSION -> l.extensionIcon(s.root)
                                         Kind.OFFLINE -> PVIcons.BrandOffline
                                         Kind.EMBY -> PVIcons.BrandEmby
                                         Kind.JELLYFIN -> PVIcons.BrandJellyfin
@@ -550,6 +547,7 @@ fun Dialogs(l: Library, local: () -> Unit) {
                                             } else {
                                                 "Jellyfin · ${s.root}"
                                             }
+                                        Kind.EXTENSION -> "已连接"
                                         Kind.DAV -> s.root
                                         Kind.SMB -> "SMB · ${s.root}"
                                         else -> "本机授权目录"
@@ -579,6 +577,7 @@ fun Dialogs(l: Library, local: () -> Unit) {
                     }
 
                     "扫码登录" -> Qr(l)
+                    "连接扩展" -> ExtensionConnection(l)
 
                     "检查更新" -> if (BuildConfig.IN_APP_UPDATE_ENABLED) UpdateDetailsSheetContent(l)
 
@@ -637,11 +636,13 @@ fun Dialogs(l: Library, local: () -> Unit) {
                                     }
                                     SettingsQuickActionTile(
                                         title = "观看历史",
-                                        subtitle = "查看播放记录",
+                                        subtitle = if (l.s.supports("history")) "查看账号历史" else "查看播放记录",
                                         icon = icons.PlayCircle,
                                         modifier = Modifier.weight(1f),
                                     ) {
-                                        l.pushModal("观看历史")
+                                        if (l.s.supports("history")) {
+                                            l.visit(NavigationNode("me", "我的"), root = true)
+                                        } else l.pushModal("观看历史")
                                     }
                                 }
                             }
@@ -662,7 +663,7 @@ fun Dialogs(l: Library, local: () -> Unit) {
                             Column(Modifier.fillMaxWidth()) {
                                 SheetRowItem(
                                     "添加来源",
-                                    "连接 Emby、Jellyfin、SMB、WebDAV 或本机目录",
+                                    "连接在线视频、媒体服务器或本机目录",
                                     icons.Add,
                                 ) {
                                     l.openAddSourcePortal()
@@ -696,10 +697,14 @@ fun Dialogs(l: Library, local: () -> Unit) {
                                         l.pushModal("编辑来源")
                                     }
                                 }
+                                if (l.s.kind == Kind.EXTENSION) {
+                                    SheetRowItem("${l.s.name} 扩展", "查看连接状态或重新登录", l.extensionIcon(l.s.root),
+                                        showTopDivider = true) { l.pushModal("连接扩展") }
+                                }
                                 if (l.s != l.guest && l.s != l.offlineSource) {
                                     SheetRowItem(
                                         "移除当前来源",
-                                        "移除 ${l.s.name} 及其加密凭据",
+                                        if (l.s.kind == Kind.EXTENSION) "断开与扩展的连接" else "移除 ${l.s.name} 及其加密凭据",
                                         icons.Delete,
                                         showTopDivider = true,
                                     ) {
@@ -909,7 +914,8 @@ fun Dialogs(l: Library, local: () -> Unit) {
 
                     "移除来源" -> {
                         PVText(
-                            "移除后将清除 ${l.s.name} 的连接配置与本地播放历史索引。",
+                            if (l.s.kind == Kind.EXTENSION) "移除此设备上的 ${l.s.name} 连接。不会撤销服务端授权。"
+                            else "移除后将清除 ${l.s.name} 的连接配置与本地播放历史索引。",
                             style = PicoTheme.typography.bodyMediumMultiline.copy(fontSize = 14.sp),
                             color = PVColors.textSecondary,
                             maxLines = 3,

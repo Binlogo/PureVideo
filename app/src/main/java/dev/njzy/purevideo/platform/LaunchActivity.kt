@@ -1,6 +1,9 @@
 package dev.njzy.purevideo.platform
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
@@ -13,13 +16,27 @@ import dev.njzy.purevideo.core.offline.parseOfflineDeepLink
 import dev.njzy.purevideo.core.update.AppUpdateManager
 import dev.njzy.purevideo.ui.CinemaWindowHub
 import dev.njzy.purevideo.ui.KeyboardShortcutRegistry
+import dev.njzy.purevideo.ui.PureVideoAppStore
 import dev.njzy.purevideo.ui.WINDOW_SCOPE_BROWSE
 import dev.njzy.purevideo.ui.isPureVideoPlaybackActive
 
 class LaunchActivity : SpatialLaunchActivity() {
+    private val sourcePackages = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false) || intent.action == Intent.ACTION_PACKAGE_ADDED) {
+                PureVideoAppStore.peekLibrary()?.refreshExtension()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CinemaWindowHub.onBrowseActivityCreated(this)
+        registerReceiver(sourcePackages, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }, Context.RECEIVER_NOT_EXPORTED)
         // Enable wide color gamut + HDR window color mode on B3110 Micro-OLED (PXR-HWUI enableWideColorSpace[1])
         runCatching {
             window.colorMode = ActivityInfo.COLOR_MODE_HDR
@@ -57,6 +74,7 @@ class LaunchActivity : SpatialLaunchActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) PureVideoAppStore.peekLibrary()?.refreshExtension()
         if (!hasFocus) {
             KeyboardShortcutRegistry.clearConsumedKeys(WINDOW_SCOPE_BROWSE)
         } else if (BuildConfig.IN_APP_UPDATE_ENABLED) {
@@ -67,6 +85,7 @@ class LaunchActivity : SpatialLaunchActivity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(sourcePackages)
         if (isFinishing) {
             CinemaWindowHub.onBrowseActivityFinishing(System.identityHashCode(this))
         }

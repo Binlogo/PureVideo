@@ -62,10 +62,12 @@ class Vault(ctx: Context) {
                         gson.fromJson(
                             String(c.doFinal(b, 12, b.size - 12)),
                             SourceInstance::class.java,
-                        )
+                        ).takeIf { it.kind in Kind.entries }
                     }
                     .getOrNull()
             }
+
+    fun hasSource(id: String) = prefs.contains("server.$id")
 
     fun get(k: String) = prefs.getString(k, "").orEmpty()
 
@@ -165,6 +167,7 @@ class Vault(ctx: Context) {
             return
         }
         set(t.key, gson.toJson(persisted))
+        if (s.supports("history")) return
         val e = t.item
         if (s.kind == Kind.DAV && ("?" in e.id || "?" in parent)) return
         val row =
