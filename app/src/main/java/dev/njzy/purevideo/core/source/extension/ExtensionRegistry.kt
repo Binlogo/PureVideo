@@ -5,6 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import dev.njzy.purevideo.core.source.Failure
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
 
 internal const val SOURCE_ACTION = "dev.njzy.purevideo.SOURCE"
@@ -62,4 +66,26 @@ internal object ExtensionRegistry {
     }
 
     fun require(root: String) = resolve(root) ?: throw Failure("请安装原签名的兼容扩展后重试")
+}
+
+// One scan at a time. Focus and package broadcasts can arrive while PackageManager is busy.
+internal class ExtensionDiscovery(
+    private val scan: () -> List<ExtensionDescriptor> = ExtensionRegistry::discover,
+) {
+    private val generation = MutableStateFlow(0L)
+
+    fun refresh() = generation.update { it + 1 }
+
+    suspend fun observe(publish: (List<ExtensionDescriptor>) -> Unit) {
+        generation.collect { requested ->
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    scan()
+                } catch (_: RuntimeException) {
+                    null // Keep the last known list on transient PackageManager failures.
+                }
+            }
+            if (found != null && generation.value == requested) publish(found)
+        }
+    }
 }

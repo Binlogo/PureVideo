@@ -286,18 +286,20 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         private set
 
     // Spatial Cinema Sleeves Onboarding & Source Portal state
-    internal var extensions by mutableStateOf(ExtensionRegistry.discover())
+    private val discovery = ExtensionDiscovery()
+    internal var extensions by mutableStateOf(emptyList<ExtensionDescriptor>())
         private set
-    var portalItems by mutableStateOf(buildSourcePortalItems(extensionPortalItems(extensions)))
+    var portalItems by mutableStateOf(buildSourcePortalItems())
         private set
 
-    fun refreshExtension() {
-        extensions = ExtensionRegistry.discover()
-        val next = buildSourcePortalItems(extensionPortalItems(extensions))
-        if (next == portalItems) return
-        val focused = portalItems.getOrNull(portalFocusedIndex)?.id.orEmpty()
+    fun refreshExtension() = discovery.refresh()
+
+    private fun updateExtensions(found: List<ExtensionDescriptor>) {
+        if (found == extensions) return
+        extensions = found
+        val next = buildSourcePortalItems(extensionPortalItems(found))
         portalItems = next
-        portalFocusedIndex = resolveDefaultPortalFocusIndex(next, focused)
+        portalFocusedIndex = resolveDefaultPortalFocusIndex(next, vault.portalLastFocusId())
     }
 
     var onboardingPortalMode by mutableStateOf<OnboardingPortalMode?>(null)
@@ -317,6 +319,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         get() = isPortalStageTransparent(portalPhase)
 
     init {
+        scope.launch { discovery.observe(::updateExtensions) }
         CinemaWindowHub.syncBrowsePlacement(browseWindowPlacement)
         if (shouldAutoOpenOnboardingPortal(vault.sources(), vault.isOnboardingDismissed())) {
             onboardingPortalMode = OnboardingPortalMode.FIRST_LAUNCH
