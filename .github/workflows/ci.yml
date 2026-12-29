@@ -111,6 +111,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Remove unused SmartTube wrappers before Gradle validation
+        run: |
+          rm -f third_party/SmartTube/gradle/wrapper/gradle-wrapper.jar \
+                third_party/SmartTube/exoplayer-amzn-2.10.6/gradle/wrapper/gradle-wrapper.jar
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android SDK Platform 35
