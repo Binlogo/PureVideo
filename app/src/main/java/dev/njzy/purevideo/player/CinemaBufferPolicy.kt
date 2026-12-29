@@ -6,6 +6,7 @@ import androidx.media3.exoplayer.LoadControl
 
 const val CINEMA_VOD_MIN_BUFFER_MS = 25_000
 const val CINEMA_VOD_MAX_BUFFER_MS = 50_000
+private const val PIPE_VOD_MAX_BUFFER_MS = 30_000
 const val CINEMA_VOD_BUFFER_FOR_PLAYBACK_MS = 1_500
 const val CINEMA_VOD_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_500
 const val CINEMA_VOD_BACK_BUFFER_DURATION_MS = 10_000
@@ -45,6 +46,7 @@ fun resolveCinemaBufferConfig(
     isLive: Boolean,
     maxHeapBytes: Long = Runtime.getRuntime().maxMemory(),
     targetBitrateBps: Long = 0L,
+    samplePipe: Boolean = false,
 ): CinemaBufferConfig {
     if (isLive) {
         return CinemaBufferConfig(
@@ -77,7 +79,8 @@ fun resolveCinemaBufferConfig(
         }
     return CinemaBufferConfig(
         minBufferMs = CINEMA_VOD_MIN_BUFFER_MS,
-        maxBufferMs = CINEMA_VOD_MAX_BUFFER_MS,
+        // The provider also queues compressed samples. Preserve the normal refill and rewind thresholds.
+        maxBufferMs = if (samplePipe) PIPE_VOD_MAX_BUFFER_MS else CINEMA_VOD_MAX_BUFFER_MS,
         bufferForPlaybackMs = CINEMA_VOD_BUFFER_FOR_PLAYBACK_MS,
         bufferForPlaybackAfterRebufferMs = CINEMA_VOD_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
         backBufferDurationMs = backBufferMs,
@@ -91,8 +94,9 @@ fun buildCinemaLoadControl(
     isLive: Boolean,
     maxHeapBytes: Long = Runtime.getRuntime().maxMemory(),
     targetBitrateBps: Long = 0L,
+    samplePipe: Boolean = false,
 ): LoadControl {
-    val cfg = resolveCinemaBufferConfig(isLive, maxHeapBytes, targetBitrateBps)
+    val cfg = resolveCinemaBufferConfig(isLive, maxHeapBytes, targetBitrateBps, samplePipe)
     return DefaultLoadControl.Builder()
         .setBufferDurationsMs(
             cfg.minBufferMs,

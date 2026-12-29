@@ -1966,6 +1966,7 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
                 .setLoadControl(
                     buildCinemaLoadControl(
                         isLive = t.isLive,
+                        samplePipe = t.source.kind == Kind.EXTENSION && t.mediaSourceFactory != null,
                         targetBitrateBps = targetBitrateBps,
                     )
                 )

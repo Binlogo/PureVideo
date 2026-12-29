@@ -52,3 +52,9 @@ adb install -r samples/source/build/outputs/apk/debug/SourceSample-debug.apk
 通过 openFile 只读打开 /v1/视频标识，参数 scope、height 和 startUs。Seek 以微秒位置重开管道，关闭读端即取消上次请求。生产者应限制并发、处理取消并对失败使用 closeWithError。协议版本和管道魔数分别标识来源接口及样本布局。
 
 大端序，起始魔数 PVS2。标记 1、2 分别携带视频和音频格式，3、4 分别携带视频和音频样本，0 为正常结束。变长字段为 int32 长度加字节。格式包含 MIME、时长、宽高、帧率、采样率、声道、码率、缓冲大小、编码描述、可选 HDR 色彩信息与初始化数据。样本含 int64 微秒时间戳、单字节关键帧标志、变长载荷。精确字段顺序和上限见 [读取器](../app/src/main/java/dev/njzy/purevideo/core/source/extension/ExtensionMedia.kt) 与 [契约测试](../app/src/test/java/dev/njzy/purevideo/core/source/extension/ExtensionMediaTest.kt)。当前管道要求一条视频和一条音频轨道。
+
+### 缓冲与回收
+
+宿主负责播放缓冲。扩展样本管道点播的前向缓冲目标为 25–30 秒，实际长度还受码率、堆预算和分片边界影响。起播、卡顿恢复和后向缓冲沿用影院策略。直播、直连地址及其他来源保持原有设置。
+
+扩展应在管道写入被阻塞时暂停预取，避免在两个进程里各保存一份长时间的播放数据。验证时同时采样宿主和扩展的 PSS，并分别记录 Java 堆、原生堆和图形内存。请用同一视频和播放位置对照，记录缓冲时长、Seek 结果与实际解码画质。

@@ -8,6 +8,7 @@ import dev.njzy.purevideo.core.source.extension.*
 import dev.njzy.purevideo.ui.buildAllBrowseNavTabs
 import dev.njzy.purevideo.ui.buildSourcePortalItems
 import dev.njzy.purevideo.ui.extensionPortalItems
+import dev.njzy.purevideo.player.resolveCinemaBufferConfig
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,6 +18,17 @@ class ExtensionTest {
     private val signed = connected(provider.features)
     private fun connected(features: Set<String>) = SourceInstance(Kind.EXTENSION, provider.name, root = provider.root,
         accountScope = "a".repeat(64), extensionFeatures = features)
+
+    @Test fun onlySamplePipesReduceForwardBufferWithoutChangingRewindOrStartup() {
+        for (heap in listOf(128L, 576L)) {
+            val ordinary = resolveCinemaBufferConfig(false, heap shl 20)
+            val pipe = resolveCinemaBufferConfig(false, heap shl 20, samplePipe = true)
+            assertEquals(50_000, ordinary.maxBufferMs)
+            assertEquals(ordinary.copy(maxBufferMs = 30_000), pipe)
+            assertTrue(pipe.minBufferMs < pipe.maxBufferMs)
+        }
+        assertEquals(resolveCinemaBufferConfig(true), resolveCinemaBufferConfig(true, samplePipe = true))
+    }
 
     @Test fun directMediaOnlyReadsTheProvidingPackageOrHttps() {
         val authority = provider.authority
