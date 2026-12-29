@@ -81,6 +81,14 @@ fun buildStableEntrySlotKeys(
     }
 }
 
+internal fun mergePageEntries(previous: List<Entry>, incoming: List<Entry>): List<Entry> {
+    val seen = HashSet<String>(previous.size + incoming.size)
+    return buildList(previous.size + incoming.size) {
+        previous.filterTo(this) { seen.add(it.id) }
+        incoming.filterTo(this) { seen.add(it.id) }
+    }
+}
+
 /** Builds a stable row key for chunked grid rows from the row's per-entry slot keys. */
 fun buildStableEntryRowKey(
     sectionIndex: Int,
