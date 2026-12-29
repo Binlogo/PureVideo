@@ -104,7 +104,6 @@ import dev.njzy.purevideo.core.update.shouldScheduleSilentUpdateCheck
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -123,7 +122,7 @@ import okhttp3.Request
 private val artMemCache =
     object : android.util.LruCache<String, ImageBitmap>(72 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) =
-            (value.width * value.height / 256).coerceAtLeast(1)
+            (value.asAndroidBitmap().allocationByteCount + 1023) / 1024
     }
 
 private val artScope =
@@ -131,10 +130,16 @@ private val artScope =
 
 private val artInFlight = SharedArtLoads<ImageBitmap?>(artScope)
 
-private val heroTintCache = ConcurrentHashMap<String, Color>()
+private val heroTintCache = android.util.LruCache<String, Color>(256)
 
 private val heroBlurCache =
     object : android.util.LruCache<String, ImageBitmap>(12) {}
+
+internal fun trimBrowseArtwork(background: Boolean) {
+    artMemCache.trimToSize(if (background) 0 else artMemCache.maxSize() / 4)
+    heroBlurCache.evictAll()
+    heroTintCache.evictAll()
+}
 
 internal data class NavLibraryPartition(
     val visibleNodes: List<NavigationNode>,
@@ -350,7 +355,7 @@ internal fun rememberHeroAtmosphereColor(s: SourceInstance, url: String): Color 
     val key = remember(s.id, url) { historyKey(s.id, url) }
     val target by
         produceState(
-            initialValue = if (url.isBlank()) Color.Transparent else (heroTintCache[key] ?: Color.Transparent),
+            initialValue = if (url.isBlank()) Color.Transparent else (heroTintCache.get(key) ?: Color.Transparent),
             key,
             url,
         ) {
@@ -358,7 +363,7 @@ internal fun rememberHeroAtmosphereColor(s: SourceInstance, url: String): Color 
                 value = Color.Transparent
                 return@produceState
             }
-            val cached = heroTintCache[key]
+            val cached = heroTintCache.get(key)
             if (cached != null) {
                 value = cached
                 return@produceState
@@ -372,7 +377,7 @@ internal fun rememberHeroAtmosphereColor(s: SourceInstance, url: String): Color 
                             .getOrNull()
                             ?.let { Color(it.r, it.g, it.b, 1f) } ?: Color.Transparent
                     }
-                heroTintCache[key] = extracted
+                heroTintCache.put(key, extracted)
                 value = extracted
             }
         }
