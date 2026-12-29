@@ -403,12 +403,13 @@ fun buildAllBrowseNavTabs(
             "home",
             when {
                 source.kind == Kind.OFFLINE -> "离线缓存"
-                source.kind == Kind.BILI -> "推荐"
+                source.kind == Kind.BILI || source.kind == Kind.YOUTUBE -> "推荐"
                 source.caps.files -> "根目录"
                 else -> "首页"
             },
         )
     )
+    if (source.kind == Kind.YOUTUBE) add(NavigationNode("me", "我的"))
     if (source.kind == Kind.BILI) {
         add(NavigationNode("discover", "发现"))
         add(NavigationNode("live", "直播"))

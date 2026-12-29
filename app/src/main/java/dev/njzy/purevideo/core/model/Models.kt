@@ -13,6 +13,7 @@ enum class Kind {
     SMB,
     LINK,
     OFFLINE,
+    YOUTUBE,
 }
 
 const val DEFAULT_PUREVIDEO_VERSION = "1.0.52"
@@ -254,7 +255,7 @@ class SourceInstance(
     val caps
         get() =
             Capabilities(
-                isMediaServer || kind == Kind.BILI,
+                isMediaServer || kind == Kind.BILI || kind == Kind.YOUTUBE,
                 isMediaServer || (kind == Kind.BILI && secret.isNotBlank()),
                 kind == Kind.BILI,
                 kind == Kind.LOCAL || kind == Kind.DAV || kind == Kind.SMB,
@@ -651,6 +652,7 @@ data class Page(
     val selectedLiveSubAreaId: Int = 0,
     val pgcIndexCondition: BiliPgcIndexCondition? = null,
     val rawViews: List<NavigationNode> = emptyList(),
+    val loadNextPage: (() -> Page)? = null,
 )
 
 data class BiliCodecVariant(
@@ -788,6 +790,9 @@ class PlaybackTarget(
     val previewNotice: String = "",
     val isLive: Boolean = false,
     val liveRoomId: Long = 0L,
+    // Session-only. Protocol-specific players can rebuild their source without storing signed URLs.
+    val mediaSourceFactory: ((Int) -> androidx.media3.exoplayer.source.MediaSource)? = null,
+    val videoHeights: List<Int> = emptyList(),
 ) {
     val key
         get() =

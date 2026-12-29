@@ -45,9 +45,9 @@ class SpatialOnboardingTest {
     @Test
     fun builtInRegistryOrderAndPluginExtensibility() {
         val items = buildSourcePortalItems()
-        assertEquals(6, items.size)
+        assertEquals(7, items.size)
         assertEquals(
-            listOf("本机目录", "SMB 共享", "哔哩哔哩", "Emby", "Jellyfin", "WebDAV"),
+            listOf("本机目录", "SMB 共享", "哔哩哔哩", "Emby", "Jellyfin", "WebDAV", "YouTube"),
             items.map { it.title },
         )
         assertEquals(
@@ -58,11 +58,12 @@ class SpatialOnboardingTest {
                 "海报墙 · 多版本 · 4K HDR",
                 "开源直连 · 原画播放",
                 "网盘挂载 · 远程影音",
+                "探索视频 · 订阅频道",
             ),
             items.map { it.subtitle },
         )
         assertEquals(
-            listOf("选择目录", "连接片库", "扫码登录", "连接片库", "连接片库", "连接片库"),
+            listOf("选择目录", "连接片库", "扫码登录", "连接片库", "连接片库", "连接片库", "登录 YouTube"),
             items.map { it.ctaLabel },
         )
         assertEquals(DEFAULT_PORTAL_CENTER_INDEX, resolveDefaultPortalFocusIndex(items))
@@ -82,13 +83,13 @@ class SpatialOnboardingTest {
                 action = PortalEntryAction.PLUGIN_CUSTOM,
             )
         val extended = buildSourcePortalItems(listOf(plugin, plugin))
-        assertEquals(7, extended.size)
+        assertEquals(8, extended.size)
         assertTrue(extended.last().isPlugin)
         assertEquals(PortalRouteOutcome.PluginAction("plugin:plex"), resolvePortalCtaAction(extended.last()))
         assertEquals(3, resolveDefaultPortalFocusIndex(extended))
         assertEquals(2, resolveDefaultPortalFocusIndex(extended, lastFocusedId = "builtin:bili"))
         assertEquals(4, resolveDefaultPortalFocusIndex(extended, lastFocusedId = "builtin:jellyfin"))
-        assertEquals(6, resolveDefaultPortalFocusIndex(extended, lastFocusedId = "plugin:plex"))
+        assertEquals(7, resolveDefaultPortalFocusIndex(extended, lastFocusedId = "plugin:plex"))
         assertEquals(3, resolveDefaultPortalFocusIndex(extended, lastFocusedId = "plugin:removed"))
     }
 
@@ -251,7 +252,7 @@ class SpatialOnboardingTest {
         assertEquals(0, stepPortalFocusIndex(0, -1, items.size))
         assertEquals(1, stepPortalFocusIndex(2, -1, items.size))
         assertEquals(3, stepPortalFocusIndex(2, +1, items.size))
-        assertEquals(5, stepPortalFocusIndex(5, +1, items.size))
+        assertEquals(6, stepPortalFocusIndex(5, +1, items.size))
 
         // Drag & fling snap physics
         assertEquals(3, resolvePortalSnapIndex(2.6f, +0.6f, 0f, items.size))
@@ -259,7 +260,7 @@ class SpatialOnboardingTest {
         assertEquals(3, resolvePortalSnapIndex(2.15f, +0.15f, -750f, items.size))
         assertEquals(1, resolvePortalSnapIndex(1.85f, -0.15f, +750f, items.size))
         assertEquals(0, resolvePortalSnapIndex(-0.3f, -0.3f, +900f, items.size))
-        assertEquals(5, resolvePortalSnapIndex(5.3f, +0.3f, -900f, items.size))
+        assertEquals(6, resolvePortalSnapIndex(5.3f, +0.3f, -900f, items.size))
 
         // Card tap routing: flanking centers, centered activates reused ObsidianSheet / SAF picker
         assertEquals(PortalRouteOutcome.FocusIndex(4), resolvePortalCardTapAction(4, 3, items))
@@ -269,6 +270,7 @@ class SpatialOnboardingTest {
         assertEquals(PortalRouteOutcome.OpenSheet("Emby"), resolvePortalCardTapAction(3, 3, items))
         assertEquals(PortalRouteOutcome.OpenSheet("Jellyfin"), resolvePortalCardTapAction(4, 4, items))
         assertEquals(PortalRouteOutcome.OpenSheet("WebDAV"), resolvePortalCardTapAction(5, 5, items))
+        assertEquals(PortalRouteOutcome.OpenSheet("连接 YouTube"), resolvePortalCardTapAction(6, 6, items))
         assertEquals(PortalRouteOutcome.None, resolvePortalCardTapAction(99, 3, items))
 
         // Back / Esc routing: sheet open always dismisses modal first, preserving Portal!

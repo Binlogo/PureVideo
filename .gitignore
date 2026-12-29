@@ -65,3 +65,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Keep old local OAuth fixtures private
+/app/src/main/assets/youtube-oauth.json

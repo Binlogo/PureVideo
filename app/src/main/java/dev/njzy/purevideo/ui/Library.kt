@@ -7,6 +7,7 @@ import dev.njzy.purevideo.core.model.*
 import dev.njzy.purevideo.core.offline.OfflineDownloadManager
 import dev.njzy.purevideo.core.offline.OfflineTask
 import dev.njzy.purevideo.core.source.*
+import dev.njzy.purevideo.core.source.youtube.*
 import dev.njzy.purevideo.core.storage.Vault
 import dev.njzy.purevideo.core.update.AppUpdateManager
 import dev.njzy.purevideo.player.PrewarmedMvcRegistry
@@ -152,7 +153,7 @@ fun shouldUseInlineEmptyPageError(
     sourceKind: Kind,
     isDetail: Boolean,
     hasPageContent: Boolean,
-): Boolean = sourceKind == Kind.BILI && !isDetail && !hasPageContent
+): Boolean = (sourceKind == Kind.BILI || sourceKind == Kind.YOUTUBE) && !isDetail && !hasPageContent
 
 class Frame(val node: NavigationNode, val detail: Entry? = null) {
     var page by mutableStateOf(Page(emptyList()))
@@ -187,7 +188,7 @@ class Shelf(
                     when {
                         source.kind == Kind.OFFLINE -> "离线缓存"
                         source.caps.files -> "根目录"
-                        source.kind == Kind.BILI -> "推荐"
+                        source.kind == Kind.BILI || source.kind == Kind.YOUTUBE -> "推荐"
                         else -> "首页"
                     },
                 )
@@ -197,6 +198,7 @@ class Shelf(
     var rawViews by mutableStateOf(listOf<NavigationNode>())
     var embyViewsPref by mutableStateOf(initialEmbyViewsPref)
     var sort by mutableIntStateOf(0)
+    internal val youtube by lazy { YouTube(source) }
     val bili by lazy { Bili(source, onCredentialsUpdated) }
 }
 
@@ -208,7 +210,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     val offlineSource = SourceInstance(Kind.OFFLINE, "离线缓存", id = "offline")
     val sources =
         mutableStateListOf(guest, offlineSource).apply {
-            addAll(vault.sources().filterNot { it.kind == Kind.OFFLINE })
+            addAll(vault.sources().filterNot {
+                it.kind == Kind.OFFLINE || (it.kind == Kind.YOUTUBE && !YouTube.isConnected(it))
+            })
         }
     private fun createShelf(src: SourceInstance): Shelf =
         Shelf(
@@ -312,6 +316,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         get() = isPortalStageTransparent(portalPhase)
 
     init {
+        YouTube.initialize(ctx.applicationContext, sources.firstOrNull { it.kind == Kind.YOUTUBE })
         CinemaWindowHub.syncBrowsePlacement(browseWindowPlacement)
         if (shouldAutoOpenOnboardingPortal(vault.sources(), vault.isOnboardingDismissed())) {
             onboardingPortalMode = OnboardingPortalMode.FIRST_LAUNCH
@@ -937,18 +942,21 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     }
 
     fun add(source: SourceInstance) {
+        if (source.kind == Kind.YOUTUBE && !YouTube.isConnected(source)) {
+            error = "请先登录 YouTube"
+            return
+        }
         vault.setOnboardingDismissed(true)
         PureVideoAppStore.consumeInitialLoad()
         val shouldExitPortal = isPortalActive
         // In-place credential refresh when re-scanning an existing logged-in account (prevents duplicate sources)
         val existingIdx =
             if (
-                source.kind == Kind.BILI &&
-                    source.accountScope.isNotBlank() &&
-                    source.accountScope != "guest"
+                source.kind == Kind.YOUTUBE ||
+                    (source.kind == Kind.BILI && source.accountScope.isNotBlank() && source.accountScope != "guest")
             ) {
                 sources.indexOfFirst {
-                    it.kind == Kind.BILI &&
+                    it.kind == source.kind &&
                         it.id != guest.id &&
                         it.accountScope == source.accountScope
                 }
@@ -1041,6 +1049,13 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     fun remove() {
         if (s.id == guest.id || s.id == offlineSource.id) return
         val old = s
+        if (old.kind == Kind.YOUTUBE) {
+            if (target?.source?.id == old.id) {
+                error = "请先关闭正在播放的 YouTube 视频"
+                return
+            }
+            YouTube.forget()
+        }
         choose(guest)
         shelves.remove(old.id)
         dirtyEmbyHomeTracker.clear(old.id)
@@ -1087,7 +1102,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val reqSeq = f.requestGate.beginPrimaryRequest()
         val id = f.node.id
         val sortSnapshot = sh.sort
-        val previous = f.page.sections.firstOrNull()?.entries.orEmpty()
+        val current = f.page
+        val previous = current.sections.firstOrNull()?.entries.orEmpty()
+        val filter = f.filterId
         if (src.kind == Kind.BILI && (id == "fav" || id == "me")) {
             sh.bili.clearFavCache()
         }
@@ -1097,6 +1114,12 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                     val page =
                         withContext(Dispatchers.IO) {
                             when (src.kind) {
+                                Kind.YOUTUBE ->
+                                    if (id == "home" && f.detail == null && previous.isNotEmpty()) {
+                                        nextYouTubeRecommendations(current) { sh.youtube.page("home", null) }
+                                    } else {
+                                        sh.youtube.page(id, f.detail, filter)
+                                    }
                                 Kind.BILI ->
                                     f.detail?.let { sh.bili.detail(it, f.seasonId) }
                                         ?: sh.bili.feed(
@@ -1174,13 +1197,11 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val f = frame
         if (more) {
             if (f.loadingMore || f.refreshing || busy || !f.page.next) return
-            val nowMs = android.os.SystemClock.elapsedRealtime()
-            if (nowMs - f.lastAutoLoadAtMs < 450L) return
-            f.lastAutoLoadAtMs = nowMs
             val id = f.node.id
             val p = f.number + 1
             val sortSnapshot = sh.sort
             val anchorSeq = f.requestGate.beginLoadMore()
+            val continuation = f.page.loadNextPage
             val previous = f.page.sections.firstOrNull()?.entries.orEmpty()
             f.loadingMore = true
             f.loadMoreError = false
@@ -1188,9 +1209,13 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
             f.moreJob =
                 scope.launch {
                     try {
+                        // A fast response may leave the end visible without another scroll event.
+                        delay(f.lastAutoLoadAtMs + 450L - android.os.SystemClock.elapsedRealtime())
+                        f.lastAutoLoadAtMs = android.os.SystemClock.elapsedRealtime()
                         val page =
                             withContext(Dispatchers.IO) {
-                                when (src.kind) {
+                                val next = when (src.kind) {
+                                    Kind.YOUTUBE -> requireNotNull(continuation).invoke()
                                     Kind.BILI ->
                                         sh.bili.feed(
                                             id,
@@ -1204,18 +1229,14 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                                     Kind.JELLYFIN -> Emby(src).page(id, p, f.node.type, sortSnapshot)
                                     else -> f.page
                                 }
+                                next.copy(sections = next.sections.map { section ->
+                                    section.copy(entries = mergePageEntries(previous, section.entries))
+                                })
                             }
                         if (frame === f && f.requestGate.isLoadMoreCurrent(anchorSeq)) {
                             f.number = p
                             f.cursor = page.cursor
-                            val mergedSections =
-                                page.sections.map {
-                                    it.copy(
-                                        entries =
-                                            (previous + it.entries).distinctBy { e -> e.id }
-                                    )
-                                }
-                            val newCount = mergedSections.firstOrNull()?.entries?.size ?: previous.size
+                            val newCount = page.sections.firstOrNull()?.entries?.size ?: previous.size
                             if (newCount <= previous.size) {
                                 f.consecutiveEmptyLoads++
                             } else {
@@ -1223,7 +1244,6 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                             }
                             f.page =
                                 page.copy(
-                                    sections = mergedSections,
                                     next = page.next && f.consecutiveEmptyLoads < 2,
                                     profileHeader = page.profileHeader ?: f.page.profileHeader,
                                     upList = page.upList.ifEmpty { f.page.upList },
@@ -1263,6 +1283,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         task(
             work = {
                 when (src.kind) {
+                    Kind.YOUTUBE -> sh.youtube.page(id, f.detail, f.filterId)
                     Kind.BILI ->
                         f.detail?.let { sh.bili.detail(it, f.seasonId) }
                             ?: sh.bili.feed(
@@ -1348,6 +1369,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     fun selectFilter(filterId: String) {
         val f = frame
         if (f.filterId == filterId) return
+        if (s.kind == Kind.YOUTUBE && f.node.id == "me") {
+            f.page = Page(emptyList(), profileHeader = f.page.profileHeader)
+        }
         f.filterId = filterId
         f.cursor = ""
         f.number = 1
@@ -1386,7 +1410,8 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                             (frame.node.id == "me" &&
                                 (frame.filterId.isBlank() || frame.filterId.startsWith("history"))))
                 val resumeAt =
-                    if (isBiliHistory && e.progress > 0L) e.progress
+                    if (s.kind == Kind.YOUTUBE && frame.node.id == "me" && frame.page.selectedFilterId == "history" && e.progress > 0L) e.progress
+                    else if (isBiliHistory && e.progress > 0L) e.progress
                     else null
                 play(e, at = resumeAt)
             }
@@ -1490,7 +1515,9 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
         val prefAudio = vault.get("bili_pref_audio").toIntOrNull() ?: 0
         val effectiveQueue =
             episodeQueue.ifEmpty {
-                if (src.isMediaServer && isActiveBrowseShelf && e.itemType == "Episode") {
+                if (src.kind == Kind.YOUTUBE && isActiveBrowseShelf) {
+                    frame.page.youtubeQueue(e)
+                } else if (src.isMediaServer && isActiveBrowseShelf && e.itemType == "Episode") {
                     frame.page.sections.firstOrNull()?.entries.orEmpty().filter { it.itemType == "Episode" }
                 } else {
                     emptyList()
@@ -1522,6 +1549,7 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
                         offline.buildLocalOverrideTarget(baseTarget, completedLocal)
                     } else {
                         when (src.kind) {
+                            Kind.YOUTUBE -> sh.youtube.play(e, effectiveQueue)
                             Kind.BILI -> sh.bili.play(e, prefQn, prefAudio)
                             Kind.EMBY,
                             Kind.JELLYFIN -> Emby(src).play(e, effectiveQueue)

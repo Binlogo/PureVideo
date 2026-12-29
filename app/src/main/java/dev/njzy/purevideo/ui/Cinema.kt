@@ -80,6 +80,8 @@ import dev.njzy.puremvc.MvcEngineStats
 import dev.njzy.puremvc.MvcStreamLayout
 import dev.njzy.purevideo.core.model.*
 import dev.njzy.purevideo.core.source.*
+import dev.njzy.purevideo.core.source.youtube.YouTubeHistory
+import dev.njzy.purevideo.core.source.youtube.withYouTubeHeight
 import dev.njzy.purevideo.core.source.bili.applyOptimisticInteraction
 import dev.njzy.purevideo.core.source.bili.applyOptimisticReplyLike
 import dev.njzy.purevideo.core.source.bili.biliColorHintForOption
@@ -144,6 +146,7 @@ fun computeEffectiveVolumeStep(
 }
 
 class Session(val l: Library, initialTarget: PlaybackTarget) {
+    internal val youtubeHistory = YouTubeHistory.forPlayback(initialTarget, l.vault, reports)
     var t by mutableStateOf(initialTarget)
     var p by mutableStateOf(
         resolveSessionInitialPrefs(
@@ -575,7 +578,7 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
                             val isLocalOffline =
                                 t.url.startsWith("file:", ignoreCase = true) || t.url.startsWith("/")
                             val needsRefresh =
-                                !isLocalOffline && (t.source.isMediaServer || t.source.kind == Kind.BILI)
+                                !isLocalOffline && (t.source.isMediaServer || t.source.kind == Kind.BILI || t.source.kind == Kind.YOUTUBE)
                             if (needsRefresh) {
                                 retryController.markRefreshingLink()
                                 retryStatus = "刷新地址…"
@@ -653,7 +656,7 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
         retrying = true
         loading = true
         retryStatus =
-            if (t.source.isMediaServer || t.source.kind == Kind.BILI) "刷新地址…"
+            if (t.source.isMediaServer || t.source.kind == Kind.BILI || t.source.kind == Kind.YOUTUBE) "刷新地址…"
             else "重连中…"
         retryJob =
             l.scope.launch {
@@ -986,6 +989,22 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
 
     private fun activeBili(): Bili =
         if (l.shelf.source.id == t.source.id) l.shelf.bili else Bili(t.source)
+
+    fun switchYouTubeQuality(height: Int) {
+        if (t.source.kind != Kind.YOUTUBE) return
+        val updated = t.withYouTubeHeight(height)
+        if (updated === t) return
+        cancelRetry()
+        if (!pendingSeekActive) time = exo?.currentPosition?.takeIf { it >= 0 } ?: time
+        retryController.setSeekPosition(time)
+        error = ""
+        loading = true
+        t = updated
+        resetVideoStreamMetrics()
+        speedMeter.reset()
+        retry++
+        touch()
+    }
 
     fun switchBiliQuality(option: BiliVideoOption) {
         if (t.source.kind != Kind.BILI) return
@@ -1547,6 +1566,7 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
         ended = false
         pgsCache.onSeekStarted(target, now)
         aiStereoSeekEpoch++
+        youtubeHistory?.onSeek()
         exo?.seekTo(target)
         mvc?.seekToMs(target)
         touch()
@@ -2092,6 +2112,7 @@ class Session(val l: Library, initialTarget: PlaybackTarget) {
                     }
                     ended = state == Player.STATE_ENDED
                     if (ended) {
+                        if (started) youtubeHistory?.report(duration.takeIf { it > 0 } ?: time)
                         pendingSeek.cancel()
                         pendingSeekActive = false
                         playing = false
@@ -2500,6 +2521,7 @@ fun Cinema(l: Library, t: PlaybackTarget) {
             if (a.started) {
                 a.send("/Stopped")
                 a.reportBiliHistory(force = true)
+                a.youtubeHistory?.report(if (a.ended && a.duration > 0) a.duration else a.time)
             }
         }
     }
@@ -2675,6 +2697,12 @@ fun Cinema(l: Library, t: PlaybackTarget) {
                     if (mvcPlayer != null)
                         a.playing && !a.ended && !a.loading && !a.pendingSeekActive && !a.retrying && a.error.isEmpty()
                     else exoPlayer?.isPlaying == true && !a.loading && !a.pendingSeekActive && !a.retrying
+                if (a.started && !a.ended) {
+                    a.youtubeHistory?.tick(
+                        now, a.time, a.playing,
+                        ready = activePlaying || (!a.playing && !a.pendingSeekActive && exoPlayer?.playbackState == Player.STATE_READY),
+                    )
+                }
                 a.retryController.onPlaybackTick(now, activePlaying)
                 if (!a.ended) {
                     val sessionKey = a.autoNextSessionKey

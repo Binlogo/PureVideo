@@ -9,6 +9,28 @@ import java.util.Base64
 import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 
+internal fun youtubeGuestKeysToRemove(
+    id: String,
+    source: SourceInstance?,
+    last: String?,
+    history: () -> List<History>?,
+): Set<String> {
+    if (source?.kind != Kind.YOUTUBE || id.isBlank() || source.id != id ||
+        source.accountScope != "guest" || source.secret != ""
+    ) return emptySet()
+
+    val rows = history() ?: return emptySet()
+    val removals = mutableSetOf("server.$id", "history.$id")
+    if (last == id) removals.add("last")
+    for (row in rows) {
+        // A history row is not authority to delete an arbitrary preference.
+        val expected = historyKey(id, source.accountScope, row.id, row.version, row.title)
+        if (row.key != expected) return emptySet()
+        removals.add(expected)
+    }
+    return removals
+}
+
 class Vault(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("library", 0)
     private val gson = Gson()
@@ -47,25 +69,42 @@ class Vault(ctx: Context) {
         keys.deleteEntry("pure.$id")
     }
 
-    fun sources() =
-        prefs.all.keys
-            .filter { it.startsWith("server.") }
-            .mapNotNull { k ->
-                runCatching {
-                        val b = Base64.getDecoder().decode(get(k))
-                        val c = Cipher.getInstance("AES/GCM/NoPadding")
-                        c.init(
-                            Cipher.DECRYPT_MODE,
-                            key(k.substringAfter('.')),
-                            GCMParameterSpec(128, b, 0, 12),
-                        )
-                        gson.fromJson(
-                            String(c.doFinal(b, 12, b.size - 12)),
-                            SourceInstance::class.java,
-                        )
+    private fun <T> decode(id: String, data: String, type: Class<T>): T? =
+        runCatching {
+            val bytes = Base64.getDecoder().decode(data)
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            val existingKey = keys.getKey("pure.$id", null) as? SecretKey ?: return null
+            c.init(Cipher.DECRYPT_MODE, existingKey, GCMParameterSpec(128, bytes, 0, 12))
+            gson.fromJson(String(c.doFinal(bytes, 12, bytes.size - 12)), type)
+        }.getOrNull()
+
+    fun sources(): List<SourceInstance> {
+        val snapshot = prefs.all
+        return snapshot.keys.filter { it.startsWith("server.") }.mapNotNull { k ->
+            val id = k.removePrefix("server.")
+            val data = snapshot[k] as? String ?: return@mapNotNull null
+            val source = decode(id, data, SourceInstance::class.java) ?: return@mapNotNull null
+            val removals = runCatching {
+                youtubeGuestKeysToRemove(id, source, snapshot["last"] as? String) {
+                    val raw = snapshot["history.$id"]
+                    when (raw) {
+                        null -> emptyList()
+                        is String -> decode(id, raw, Array<History>::class.java)?.toList()
+                        else -> null
                     }
-                    .getOrNull()
-            }
+                }
+            }.getOrNull()
+            if (removals.isNullOrEmpty()) return@mapNotNull source
+
+            val editor = prefs.edit()
+            removals.forEach { editor.remove(it) }
+            // Keep the decryption key until the guest records are gone from disk.
+            if (editor.commit()) runCatching { keys.deleteEntry("pure.$id") }
+            null
+        }
+    }
+
+    fun hasSource(id: String) = prefs.contains("server.$id")
 
     fun get(k: String) = prefs.getString(k, "").orEmpty()
 
@@ -145,15 +184,7 @@ class Vault(ctx: Context) {
     fun history(s: SourceInstance): List<History> {
         val data = get("history." + s.id)
         if (data.isBlank()) return emptyList()
-        return runCatching {
-                val b = Base64.getDecoder().decode(data)
-                val c = Cipher.getInstance("AES/GCM/NoPadding")
-                c.init(Cipher.DECRYPT_MODE, key(s.id), GCMParameterSpec(128, b, 0, 12))
-                gson
-                    .fromJson(String(c.doFinal(b, 12, b.size - 12)), Array<History>::class.java)
-                    .toList()
-            }
-            .getOrDefault(emptyList())
+        return decode(s.id, data, Array<History>::class.java)?.toList().orEmpty()
     }
 
     fun write(t: PlaybackTarget, p: Prefs, parent: String) {
@@ -165,6 +196,7 @@ class Vault(ctx: Context) {
             return
         }
         set(t.key, gson.toJson(persisted))
+        if (s.kind == Kind.YOUTUBE) return
         val e = t.item
         if (s.kind == Kind.DAV && ("?" in e.id || "?" in parent)) return
         val row =

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -191,6 +192,18 @@ val BUILT_IN_SOURCE_PORTAL_ITEMS: List<SourcePortalItem> =
             action = PortalEntryAction.OPEN_SHEET,
             sheetName = "WebDAV",
             coverBadge = "CLOUD",
+        ),
+        SourcePortalItem(
+            id = "builtin:youtube",
+            kind = Kind.YOUTUBE,
+            title = "YouTube",
+            subtitle = "探索视频 · 订阅频道",
+            accentTint = 0xFFFF3344L,
+            ctaLabel = "登录 YouTube",
+            isPlugin = false,
+            action = PortalEntryAction.OPEN_SHEET,
+            sheetName = "连接 YouTube",
+            coverBadge = "VIDEO",
         ),
     )
 
@@ -530,6 +543,7 @@ private fun portalBrandIcon(kind: Kind): ImageVector =
         Kind.EMBY -> PVIcons.BrandEmby
         Kind.JELLYFIN -> PVIcons.BrandJellyfin
         Kind.BILI -> PVIcons.BrandBilibili
+        Kind.YOUTUBE -> PVIcons.BrandYouTube
         Kind.SMB -> PVIcons.SmbServer
         Kind.DAV -> PVIcons.BrandWebDav
         Kind.LOCAL -> icons.Folder
@@ -875,6 +889,7 @@ private fun portalSecondaryAccent(kind: Kind, fallback: Color): Color =
         Kind.EMBY -> Color(0xFF2DD4BF)
         Kind.JELLYFIN -> Color(0xFF00A4DC)
         Kind.BILI -> Color(0xFF23ADE5)
+        Kind.YOUTUBE -> Color(0xFFFF3344)
         Kind.SMB -> Color(0xFF7DD3FC)
         Kind.DAV -> Color(0xFF2DD4BF)
         Kind.LOCAL -> Color(0xFFF59E0B)

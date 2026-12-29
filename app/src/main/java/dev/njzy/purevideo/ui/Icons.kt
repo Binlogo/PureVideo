@@ -11,6 +11,23 @@ import androidx.compose.ui.unit.dp
 
 /** Precision SF-Symbols-inspired custom spatial iconography supplementing local rounded icons. */
 object PVIcons {
+    val BrandYouTube: ImageVector by lazy {
+        ImageVector.Builder("YouTube", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+                moveTo(12f, 4.2f)
+                curveTo(2.1f, 4.2f, 1f, 4.5f, 1f, 12f)
+                curveTo(1f, 19.5f, 2.1f, 19.8f, 12f, 19.8f)
+                curveTo(21.9f, 19.8f, 23f, 19.5f, 23f, 12f)
+                curveTo(23f, 4.5f, 21.9f, 4.2f, 12f, 4.2f)
+                close()
+                moveTo(9.8f, 8.5f)
+                lineTo(16f, 12f)
+                lineTo(9.8f, 15.5f)
+                close()
+            }
+        }.build()
+    }
+
     val MoreHoriz: ImageVector by lazy {
         ImageVector.Builder("MoreHoriz", 24.dp, 24.dp, 24f, 24f)
             .apply {

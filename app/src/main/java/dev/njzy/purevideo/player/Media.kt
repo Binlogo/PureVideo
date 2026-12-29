@@ -14,6 +14,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.ts.*
 import dev.njzy.purevideo.core.model.*
 import dev.njzy.purevideo.core.source.*
+import dev.njzy.purevideo.core.source.youtube.YouTube
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.Call
@@ -52,6 +53,7 @@ fun refreshPlaybackTarget(
     },
 ): PlaybackTarget =
     when (current.source.kind) {
+        Kind.YOUTUBE -> YouTube(current.source).play(current.item, current.episodeQueue, current.selectedVideoQn)
         Kind.EMBY,
         Kind.JELLYFIN -> {
             val fresh = embyFetcher(current.source, current.item)
@@ -95,6 +97,8 @@ fun refreshPlaybackTarget(
                 previewNotice = current.previewNotice,
                 isLive = current.isLive,
                 liveRoomId = current.liveRoomId,
+                mediaSourceFactory = current.mediaSourceFactory,
+                videoHeights = current.videoHeights,
             )
     }
 
@@ -173,6 +177,7 @@ fun media(
     onDiscOpened: ((Disc?) -> Unit)? = null,
     assSession: AssSubtitleSession? = null,
 ): MediaSource {
+    t.mediaSourceFactory?.let { return it(t.selectedVideoQn) }
     if (t.title != null) {
         val extractors = ExtractorsFactory {
             arrayOf(
