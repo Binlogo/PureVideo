@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="PureVideo Sample" android:allowBackup="false">
+        <activity android:name=".Connect" android:exported="true" android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter>
+                <action android:name="dev.njzy.purevideo.SOURCE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <provider android:name=".Sample" android:exported="true" android:authorities="${applicationId}.media">
+            <intent-filter><action android:name="dev.njzy.purevideo.SOURCE"/></intent-filter>
+            <meta-data android:name="source.version" android:value="1"/>
+            <meta-data android:name="source.title" android:value="测试图卡"/>
+            <meta-data android:name="source.features" android:value="direct"/>
+        </provider>
+    </application>
+</manifest>
