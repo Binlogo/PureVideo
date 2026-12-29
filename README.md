@@ -117,6 +117,9 @@ adb install -r PureVideo-v1.0.52-arm64-v8a.apk
 - **构建环境**：JDK 17+ · Android SDK 35 · Android NDK 27+ · CMake 3.22.1
 
 ```bash
+# 首次构建或更新依赖版本后，获取固定版本的 YouTube 协议依赖
+git submodule update --init --recursive
+
 # 运行单元测试并构建 Debug APK（无需签名配置）
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
@@ -138,6 +141,7 @@ adb shell monkey -p dev.njzy.purevideo.debug -c android.intent.category.LAUNCHER
 如果你想了解底层渲染、色彩管线、原盘解码或空间光学交互的工程实现，可以进一步阅读：
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — 模块架构、原生库构成与设置持久化设计
+- [`docs/YOUTUBE.md`](docs/YOUTUBE.md) — YouTube 设备码登录、协议适配层与构建验证
 - [`docs/PLAYBACK_AND_MEDIA.md`](docs/PLAYBACK_AND_MEDIA.md) — HDR 色彩链路、3D 蓝光原盘播放、多协议媒体源与离线缓存引擎
 - [`docs/NATIVE_2D_TO_3D.md`](docs/NATIVE_2D_TO_3D.md) — 原生 Mono2Stereo 实时 2D→3D 完整实现方案、包体影响、HDR 叠加与验证边界
 - [`docs/SPATIAL_UI_AND_OPTICS.md`](docs/SPATIAL_UI_AND_OPTICS.md) — 空间光学界面、影院光效与眼手交互规范
@@ -150,6 +154,7 @@ adb shell monkey -p dev.njzy.purevideo.debug -c android.intent.category.LAUNCHER
 
 PureVideo 受益于以下优秀的开源项目（对应许可证正文保存在 [`licenses/`](licenses/) 目录）：
 
+- **[SmartTube](https://github.com/yuliskov/SmartTube)**、[MediaServiceCore](https://github.com/yuliskov/MediaServiceCore) 和 [SharedModules](https://github.com/yuliskov/SharedModules)（MIT）— [许可证](licenses/SmartTube.txt)。使用的 ExoPlayer 分支、Commons IO 和 J2V8 另见 [YouTube 依赖说明](docs/YOUTUBE.md)。
 - **[AndroidX Media3](https://github.com/androidx/media)**（Apache-2.0）— [`licenses/Media3.txt`](licenses/Media3.txt)
 - **[FFmpeg](https://ffmpeg.org/)**（LGPL / GPL）— [`licenses/FFmpeg.txt`](licenses/FFmpeg.txt)
 - **[edge264-mvc](https://github.com/jens-duttke/edge264-mvc)**（BSD-3-Clause）— [`licenses/edge264-mvc.txt`](licenses/edge264-mvc.txt)
