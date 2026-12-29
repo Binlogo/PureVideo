@@ -4,21 +4,19 @@ import dev.njzy.purevideo.core.model.Entry
 import dev.njzy.purevideo.core.model.Kind
 import dev.njzy.purevideo.core.model.SourceInstance
 import dev.njzy.purevideo.core.source.Failure
-import dev.njzy.purevideo.core.source.extension.ExtensionSource
-import dev.njzy.purevideo.core.source.extension.extensionVideoHeights
-import dev.njzy.purevideo.core.source.extension.extensionTarget
-import dev.njzy.purevideo.core.source.extension.withExtensionHeight
-import dev.njzy.purevideo.core.source.extension.extensionFeedPage
 import dev.njzy.purevideo.core.source.extension.*
 import dev.njzy.purevideo.ui.buildAllBrowseNavTabs
+import dev.njzy.purevideo.ui.buildSourcePortalItems
+import dev.njzy.purevideo.ui.extensionPortalItems
 import org.junit.Assert.*
 import org.junit.Test
 
 class ExtensionTest {
     private val provider = ExtensionDescriptor("org.example.video", "f".repeat(64), "Video",
         setOf("search", "shuffle", "history", "samples"))
-    private val signed = SourceInstance(Kind.EXTENSION, provider.name, root = provider.root,
-        accountScope = "a".repeat(64), extensionFeatures = provider.features)
+    private val signed = connected(provider.features)
+    private fun connected(features: Set<String>) = SourceInstance(Kind.EXTENSION, provider.name, root = provider.root,
+        accountScope = "a".repeat(64), extensionFeatures = features)
 
     @Test fun directMediaOnlyReadsTheProvidingPackageOrHttps() {
         val authority = provider.authority
@@ -55,9 +53,23 @@ class ExtensionTest {
         assertEquals(listOf("推荐", "我的"), tabs.map { it.name })
     }
 
+    @Test fun personalRailFollowsAdvertisedFeaturesInHostOrder() {
+        val partial = connected(setOf("watchLater", "subscriptions"))
+        assertEquals(listOf("subscriptions", "watchLater"), partial.personalRail().map { it.id })
+        assertEquals(listOf("首页", "我的"), buildAllBrowseNavTabs(partial, emptyList()).map { it.name })
+        assertEquals("watchLater", connected(setOf("watchLater")).personalRail().single().id)
+    }
+
+    @Test fun sameNamedPluginAndAndroidExtensionKeepDistinctPortalEntries() {
+        val android = extensionPortalItems(listOf(provider)).single()
+        val plugin = android.copy(id = "plugin:${provider.packageName}")
+        val entries = buildSourcePortalItems(listOf(plugin, android, android))
+        assertEquals(listOf(plugin, android), entries.takeLast(2))
+    }
+
     @Test fun portalOnlyOffersInstalledExtensions() {
-        val normal = dev.njzy.purevideo.ui.sourcePortalItems(emptyList())
-        val expanded = dev.njzy.purevideo.ui.sourcePortalItems(listOf(provider))
+        val normal = buildSourcePortalItems()
+        val expanded = buildSourcePortalItems(extensionPortalItems(listOf(provider)))
         assertEquals(normal, expanded.dropLast(1))
         assertTrue(expanded.last().isPlugin)
         assertEquals("连接扩展", expanded.last().sheetName)

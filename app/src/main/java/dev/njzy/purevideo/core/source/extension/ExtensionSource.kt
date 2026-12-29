@@ -39,12 +39,13 @@ internal class ExtensionSource(private val source: SourceInstance) {
     }
 
     private fun browse(id: String, filter: String, cursor: String): Page {
+        val selected = if (id == "me" && filter.isBlank()) source.personalRail().firstOrNull()?.id.orEmpty() else filter
         val response = client.call("browse", source.accountScope) {
             putString("id", id)
-            putString("filter", if (id == "me") filter.ifBlank { source.firstPersonalFeed() } else filter)
+            putString("filter", selected)
             putString("cursor", cursor)
         }
-        val section = if (id == "me") filter.ifBlank { source.firstPersonalFeed() } else id
+        val section = if (id == "me") selected else id
         return extensionPage(JSONObject(response.getString("json").orEmpty()), section, cursor) { next ->
             request { browse(id, filter, next) }
         }

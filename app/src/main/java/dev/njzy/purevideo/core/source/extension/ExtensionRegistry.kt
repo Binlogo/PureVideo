@@ -21,7 +21,7 @@ internal data class ExtensionDescriptor(
     val symbol: String = "",
 ) {
     val root get() = "extension:$packageName:$digest"
-    val portalId get() = "plugin:$packageName"
+    val portalId get() = "android:$packageName"
     val authority get() = "$packageName.media"
 }
 

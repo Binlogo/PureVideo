@@ -30,6 +30,12 @@ adb install -r samples/source/build/outputs/apk/debug/SourceSample-debug.apk
 
 首次连接时宿主记录包名和签名，后续每次访问重新核对。扩展应对敏感的 call 和 openFile 同时验证调用方包名、UID 和签名。示例没有任何敏感数据，仅导出固定图卡。不要把示例的开放权限用于需要登录的扩展。
 
+## 与其他来源共用界面
+
+- Android 扩展只生成自己的 `SourcePortalItem`，由 `buildSourcePortalItems` 与其他入口合并。卡片 ID 使用 `android:<包名>`，与 JS 插件提案中的 `plugin:<id>` 和 `plugin:manager` 分开。这个 ID 只用于界面。连接仍校验包名和证书，已有来源和账号记录无需迁移。
+- 宿主把声明的能力转换为原生导航项。初始页面、顶部标签和键盘切换共用 `buildAllBrowseNavTabs`。个人栏按历史记录、订阅、稍后再看的顺序显示可用项，默认打开第一项。没有可用项时隐藏「我的」。
+- 列表和详情复用原生组件。Android v1 只接受下文列出的数据和媒体传输方式，不执行插件脚本，也不要求安装 JS 运行时。
+
 ## 数据契约
 
 所有 call 返回 Bundle，失败返回面向用户的 error。登录后的请求传入 scope，为扩展生成的 64 位小写十六进制不透明账号标识。免登录时为 public。不要把真实凭据、设备码或媒体 URL 写入日志。

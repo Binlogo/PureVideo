@@ -234,7 +234,6 @@ class SourceInstance(
     val extensionFeatures: Set<String>? = null,
 ) {
     fun supports(feature: String) = kind == Kind.EXTENSION && extensionFeatures?.contains(feature) == true
-    val hasPersonalFeed get() = supports("history") || supports("subscriptions") || supports("watchLater")
 
     val isMediaServer: Boolean
         get() = kind == Kind.EMBY || kind == Kind.JELLYFIN

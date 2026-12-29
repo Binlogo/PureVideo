@@ -180,20 +180,7 @@ class Shelf(
     onCredentialsUpdated: ((String) -> Unit)? = null,
     initialEmbyViewsPref: EmbyLibraryDisplayPref = EmbyLibraryDisplayPref(),
 ) {
-    val frames =
-        mutableStateListOf(
-            Frame(
-                NavigationNode(
-                    "home",
-                    when {
-                        source.kind == Kind.OFFLINE -> "离线缓存"
-                        source.caps.files -> "根目录"
-                        source.kind == Kind.BILI || source.supports("shuffle") -> "推荐"
-                        else -> "首页"
-                    },
-                )
-            )
-        )
+    val frames = mutableStateListOf(Frame(buildAllBrowseNavTabs(source, emptyList()).first()))
     var nodes by mutableStateOf(listOf<NavigationNode>())
     var rawViews by mutableStateOf(listOf<NavigationNode>())
     var embyViewsPref by mutableStateOf(initialEmbyViewsPref)
@@ -301,12 +288,12 @@ class Library(val ctx: Context, val scope: CoroutineScope) {
     // Spatial Cinema Sleeves Onboarding & Source Portal state
     internal var extensions by mutableStateOf(ExtensionRegistry.discover())
         private set
-    var portalItems by mutableStateOf(sourcePortalItems(extensions))
+    var portalItems by mutableStateOf(buildSourcePortalItems(extensionPortalItems(extensions)))
         private set
 
     fun refreshExtension() {
         extensions = ExtensionRegistry.discover()
-        val next = sourcePortalItems(extensions)
+        val next = buildSourcePortalItems(extensionPortalItems(extensions))
         if (next == portalItems) return
         val focused = portalItems.getOrNull(portalFocusedIndex)?.id.orEmpty()
         portalItems = next

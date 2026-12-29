@@ -15,8 +15,13 @@ internal fun validHttps(value: String): Boolean = runCatching {
 
 internal fun extensionArtwork(url: String?) = url.orEmpty().takeIf(::validHttps).orEmpty()
 
-internal fun SourceInstance.firstPersonalFeed() =
-    listOf("history", "subscriptions", "watchLater").firstOrNull { supports(it) }.orEmpty()
+private val personalSections = listOf(
+    NavigationNode("history", "历史记录"),
+    NavigationNode("subscriptions", "订阅"),
+    NavigationNode("watchLater", "稍后再看"),
+)
+
+internal fun SourceInstance.personalRail() = personalSections.filter { supports(it.id) }
 
 internal fun extensionFeedPage(id: String, entries: List<Entry>, more: (() -> Page)? = null): Page {
     val title = when (id) {

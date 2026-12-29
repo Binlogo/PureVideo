@@ -11,6 +11,7 @@ import dev.njzy.purevideo.core.model.Kind
 import dev.njzy.purevideo.core.model.NavigationNode
 import dev.njzy.purevideo.core.model.PLAYBACK_SPEED_PRESETS
 import dev.njzy.purevideo.core.model.SourceInstance
+import dev.njzy.purevideo.core.source.extension.personalRail
 import dev.njzy.purevideo.core.model.sanitizePlaybackSpeed
 import kotlin.math.roundToInt
 
@@ -409,7 +410,7 @@ fun buildAllBrowseNavTabs(
             },
         )
     )
-    if (source.hasPersonalFeed) add(NavigationNode("me", "我的"))
+    if (source.kind == Kind.EXTENSION && source.personalRail().isNotEmpty()) add(NavigationNode("me", "我的"))
     if (source.kind == Kind.BILI) {
         add(NavigationNode("discover", "发现"))
         add(NavigationNode("live", "直播"))

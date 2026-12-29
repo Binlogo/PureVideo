@@ -1,7 +1,7 @@
 package dev.njzy.purevideo.ui
 
 import androidx.compose.foundation.layout.*
-import dev.njzy.purevideo.core.source.extension.firstPersonalFeed
+import dev.njzy.purevideo.core.source.extension.personalRail
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
@@ -17,7 +17,9 @@ import com.pico.spatial.ui.design.PicoTheme
 @Composable
 internal fun ExtensionPersonalRail(l: Library, winH: Dp) {
     val profile = l.frame.page.profileHeader
-    val filter = l.frame.filterId.ifBlank { l.s.firstPersonalFeed() }
+    val items = l.s.personalRail()
+    val filter = l.frame.filterId.ifBlank { items.firstOrNull()?.id.orEmpty() }
+    val selected = if (filter == "channels") "subscriptions" else filter
     BrowseLeftRailAugment(196.dp, computeBrowseLeftRailHeightDp(winH.value).dp, 12.dp) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -43,14 +45,13 @@ internal fun ExtensionPersonalRail(l: Library, winH: Dp) {
         }
         HairlineHorizontalDivider(Modifier.padding(horizontal = 4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (l.s.supports("history")) PersonalRailItem("历史记录", filter == "history", 48.dp, BiliSpatialIcons.History) {
-                l.selectFilter("history")
-            }
-            if (l.s.supports("subscriptions")) PersonalRailItem("订阅", filter == "subscriptions" || filter == "channels", 48.dp, icons.Person) {
-                l.selectFilter("subscriptions")
-            }
-            if (l.s.supports("watchLater")) PersonalRailItem("稍后再看", filter == "watchLater", 48.dp, BiliSpatialIcons.Clock) {
-                l.selectFilter("watchLater")
+            for (item in items) {
+                val icon = when (item.id) {
+                    "history" -> BiliSpatialIcons.History
+                    "subscriptions" -> icons.Person
+                    else -> BiliSpatialIcons.Clock
+                }
+                PersonalRailItem(item.name, selected == item.id, 48.dp, icon) { l.selectFilter(item.id) }
             }
         }
     }

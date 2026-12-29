@@ -1,6 +1,5 @@
 package dev.njzy.purevideo.ui
 
-import dev.njzy.purevideo.core.source.extension.ExtensionDescriptor
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -197,24 +196,6 @@ val BUILT_IN_SOURCE_PORTAL_ITEMS: List<SourcePortalItem> =
             coverBadge = "CLOUD",
         ),
     )
-
-internal fun sourcePortalItems(extensions: List<ExtensionDescriptor>) =
-    buildSourcePortalItems(extensions.map { descriptor ->
-        val login = descriptor.activationUrl.isNotEmpty()
-        SourcePortalItem(
-            id = descriptor.portalId,
-            symbol = descriptor.symbol,
-            kind = Kind.EXTENSION,
-            title = descriptor.name,
-            subtitle = if (login) "视频扩展 · 设备码登录" else "视频扩展 · 无需登录",
-            accentTint = descriptor.accent,
-            ctaLabel = if (login) "登录 ${descriptor.name}" else "添加 ${descriptor.name}",
-            isPlugin = true,
-            action = PortalEntryAction.OPEN_SHEET,
-            sheetName = "连接扩展",
-            coverBadge = "VIDEO",
-        )
-    })
 
 fun buildSourcePortalItems(
     extraPlugins: List<SourcePortalItem> = emptyList(),
@@ -1318,7 +1299,7 @@ private fun PortalCollectorSleeve(
                     ) {
                         val iconSize = (lerpFloat(54f, 70f, focus) * scaleFactor).dp
                         Image(
-                            imageVector = if (item.isPlugin) extensionSymbol(item.symbol) else portalBrandIcon(item.kind),
+                            imageVector = if (item.kind == Kind.EXTENSION) extensionSymbol(item.symbol) else portalBrandIcon(item.kind),
                             contentDescription = null,
                             modifier = Modifier.size(iconSize),
                             colorFilter =

@@ -4942,20 +4942,28 @@ internal fun LazyListScope.entryGrid(
     modifier: Modifier = Modifier.fillMaxWidth(),
     card: @Composable RowScope.(Entry) -> Unit,
 ) {
+    val safeCols = columns.coerceAtLeast(1)
     val keys = buildStableEntrySlotKeys(sectionIndex, sectionName, entries)
     items(
-        count = (entries.size + columns - 1) / columns,
+        count = (entries.size + safeCols - 1) / safeCols,
         key = { row ->
-            val start = row * columns
-            buildStableEntryRowKey(sectionIndex, sectionName, keys.subList(start, minOf(start + columns, keys.size)))
+            val start = row * safeCols
+            buildStableEntryRowKey(
+                sectionIndex,
+                sectionName,
+                keys.subList(start, minOf(start + safeCols, keys.size)),
+            )
         },
     ) { row ->
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            val start = row * columns
-            repeat(columns) { column ->
+            val start = row * safeCols
+            repeat(safeCols) { column ->
                 val index = start + column
-                if (index < entries.size) key(keys[index]) { card(entries[index]) }
-                else Spacer(Modifier.weight(1f))
+                if (index < entries.size) {
+                    key(keys[index]) { card(entries[index]) }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }

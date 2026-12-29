@@ -21,6 +21,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 
+internal fun extensionPortalItems(extensions: List<ExtensionDescriptor>) =
+    extensions.map { descriptor ->
+        val login = descriptor.activationUrl.isNotEmpty()
+        SourcePortalItem(
+            id = descriptor.portalId,
+            symbol = descriptor.symbol,
+            kind = Kind.EXTENSION,
+            title = descriptor.name,
+            subtitle = if (login) "视频扩展 · 设备码登录" else "视频扩展 · 无需登录",
+            accentTint = descriptor.accent,
+            ctaLabel = if (login) "登录 ${descriptor.name}" else "添加 ${descriptor.name}",
+            isPlugin = true,
+            action = PortalEntryAction.OPEN_SHEET,
+            sheetName = "连接扩展",
+            coverBadge = "VIDEO",
+        )
+    }
+
 @Composable
 internal fun ExtensionConnection(l: Library) {
     val descriptor = if (l.isPortalActive) {
