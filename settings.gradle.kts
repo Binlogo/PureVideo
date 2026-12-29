@@ -29,4 +29,14 @@ dependencyResolutionManagement {
 
 rootProject.name = "PureVideo"
 
-include(":app")
+include(":app", ":youtube-protocol")
+
+val smartTube = file("third_party/SmartTube")
+val mediaServiceCore = smartTube.resolve("MediaServiceCore")
+check(mediaServiceCore.resolve("core_settings.gradle").isFile &&
+    smartTube.resolve("SharedModules/core_settings.gradle").isFile) {
+    "Missing SmartTube dependencies. Run git submodule update --init --recursive"
+}
+gradle.extra["mediaServiceCoreRoot"] = mediaServiceCore
+apply(from = mediaServiceCore.resolve("core_settings.gradle"))
+listOf(":appupdatechecker2", ":sharedtests").forEach { project(it).buildFileName = "skip.gradle" }

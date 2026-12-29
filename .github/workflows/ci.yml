@@ -56,7 +56,7 @@ jobs:
           if grep -qE '^(website/|\.github/workflows/ci\.yml$)' <<< "${CHANGED}"; then
             WEBSITE="true"
           fi
-          if grep -qE '^(app/|gradle/|settings\.gradle\.kts$|build\.gradle\.kts$|gradle\.properties$|gradlew$|\.github/workflows/ci\.yml$)' <<< "${CHANGED}"; then
+          if grep -qE '^(app/|gradle/|youtube-protocol/|third_party/SmartTube|\.gitmodules$|settings\.gradle\.kts$|build\.gradle\.kts$|gradle\.properties$|gradlew$|\.github/workflows/ci\.yml$)' <<< "${CHANGED}"; then
             ANDROID="true"
           fi
 
@@ -103,6 +103,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-java@v4
         with:

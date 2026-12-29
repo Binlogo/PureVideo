@@ -49,6 +49,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.njzy.purevideo"
+        missingDimensionStrategy("default", "ststable")
         minSdk = 35
         targetSdk = 35
         versionCode = 152
@@ -90,6 +91,7 @@ android {
             // Keep only the B3110 AArch64 QNN HTP V81 runtime shipped with the native Mono2Stereo pipeline;
             // prune unused QNN architectures, the online HTP compiler, GPU backend and DSP Skel.
             excludes += listOf(
+                "**/libcronet*.so", // SmartTube uses OkHttp on B3110.
                 "**/libQnnDsp*.so",
                 "**/libQnnGpu.so",
                 "**/libQnnHtpPrepare.so",
@@ -164,6 +166,7 @@ androidComponents.onVariants { variant ->
 dependencies {
     // PureMvc.aar listed first so its 16 KiB-aligned libedge264mvc.so is always authoritative
     implementation(files("libs/PureMvc.aar"))
+    implementation(project(":youtube-protocol"))
     implementation(fileTree("libs") {
         include("*.jar", "*.aar")
         exclude("PureMvc.aar")
@@ -185,6 +188,8 @@ dependencies {
     implementation("com.hierynomus:smbj:0.14.0")
     implementation("com.rapid7.client:dcerpc:0.12.13") {
         exclude(group = "com.hierynomus", module = "smbj")
+        // SharedModules already provides commons-io 2.8.0.
+        exclude(group = "commons-io", module = "commons-io")
         // Reuse the Android Guava jar already shipped in app/libs.
         exclude(group = "com.google.guava", module = "guava")
     }

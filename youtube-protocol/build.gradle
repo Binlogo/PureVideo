@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'dev.njzy.purevideo.youtube.protocol'
+    compileSdk 35
+    defaultConfig {
+        minSdk 35
+        missingDimensionStrategy 'default', 'ststable'
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+def library = new File(gradle.ext.mediaServiceCoreRoot.parentFile, 'exoplayer-amzn-2.10.6/library')
+def protoDir = new File(library, 'sabr/src/main/proto')
+def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def platform = os.startsWith('mac') ? 'osx' : os.startsWith('windows') ? 'windows' : 'linux'
+def arch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'aarch_64' : 'x86_64'
+def protobufVersion = '4.36.2'
+def compiler = configurations.detachedConfiguration(
+    dependencies.create("com.google.protobuf:protoc:${protobufVersion}:${platform}-${arch}@exe"))
+def prepareProtoc = tasks.register('prepareProtoc', Sync) {
+    from compiler
+    into layout.buildDirectory.dir('tools/protoc')
+    rename { 'protoc.exe' }
+    filePermissions { unix('755') }
+}
+def generated = layout.buildDirectory.dir('generated/sabr')
+def generateSabr = tasks.register('generateSabr', Exec) {
+    dependsOn prepareProtoc
+    inputs.files(compiler)
+    inputs.dir(protoDir)
+    outputs.dir(generated)
+    workingDir protoDir
+    doFirst {
+        project.delete(generated)
+        generated.get().asFile.mkdirs()
+    }
+    def schemas = fileTree(protoDir).matching { include '**/*.proto' }.files
+        .collect { protoDir.relativePath(it) }.sort()
+    commandLine layout.buildDirectory.file('tools/protoc/protoc.exe').get().asFile,
+        "--java_out=lite:${generated.get().asFile}", *schemas
+}
+preBuild.dependsOn generateSabr
+android.sourceSets.main.java.srcDirs += [new File(library, 'core/src/main/java'),
+    new File(library, 'sabr/src/main/java'), generated.get().asFile]
+dependencies {
+    // The host provides Media3 and Guava. Keep legacy ExoPlayer off its source path.
+    compileOnly fileTree('../app/libs') { include 'media3-*.aar', 'guava.jar', 'gson.jar', 'okhttp.jar', 'okio.jar' }
+    compileOnly 'androidx.annotation:annotation:1.6.0'
+
+    [':youtubeapi', ':sharedutils', ':mediaserviceinterfaces'].each { module ->
+        api(project(module)) {
+            ['com.squareup.okhttp3', 'com.squareup.okio', 'com.google.code.gson', 'com.google.guava'].each { g -> exclude group: g }
+        }
+    }
+    // Upstream uses its Kotlin plugin version for this dependency.
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}"
+    api 'io.reactivex.rxjava2:rxjava:2.2.21'
+    implementation 'org.brotli:dec:0.1.2'
+    implementation "com.google.protobuf:protobuf-javalite:${protobufVersion}"
+    compileOnly 'org.checkerframework:checker-qual:3.12.0'
+    compileOnly 'org.checkerframework:checker-compat-qual:2.5.5'
+}

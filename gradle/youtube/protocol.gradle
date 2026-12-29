@@ -1,0 +1,60 @@
+// Adapt the pinned SmartTube projects without writing to the submodule.
+subprojects { p ->
+    if (p.name !in ['mediaserviceinterfaces', 'youtubeapi', 'sharedutils', 'commons-io-2.8.0', 'j2v8']) return
+    p.layout.buildDirectory = rootProject.layout.buildDirectory.dir('youtube/' + p.name)
+    configurations.configureEach {
+        resolutionStrategy.force 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3',
+            'com.squareup.okhttp3:okhttp:3.12.13'
+    }
+    plugins.withId('com.android.library') {
+        def match = p.file('src/main/AndroidManifest.xml').text =~ /package="([^"]+)"/
+        p.android.namespace = match.find() ? match.group(1) : 'dev.njzy.protocol.m' + p.name.replaceAll('[^a-zA-Z0-9]', '')
+        p.androidComponents.finalizeDsl {
+            if (p.name in ['sharedutils', 'youtubeapi']) {
+                it.sourceSets.main.manifest.srcFile rootProject.file('gradle/youtube/AndroidManifest.xml')
+            }
+            it.compileSdk = 35
+            it.buildFeatures.buildConfig = true
+        }
+        if (p.name == 'sharedutils') {
+            def original = p.file('src/main/java/com/liskovsoft/sharedutils')
+            def overrides = p.tasks.register('protocolPreferences', Sync) {
+                into p.layout.buildDirectory.dir('generated/purevideo')
+                from(rootProject.file('gradle/youtube/SystemLogger.java'))
+                from(new File(original,'prefs/GlobalPreferences.java')) {
+                    // Only Vault persists account state. Upstream reads its in-memory snapshot.
+                    filter { line ->
+                        switch (line.trim()) {
+                            case 'public String getMediaServiceAccountData() {':
+                                return '    private volatile String accountData;\n' + line
+                            case 'return getData(MEDIA_SERVICE_ACCOUNT_DATA);':
+                                return '        return accountData;'
+                            case 'setData(MEDIA_SERVICE_ACCOUNT_DATA, data);':
+                                return '        accountData = data;'
+                            default:
+                                return line
+                        }
+                    }
+                }
+                doLast {
+                    def lines = new File(destinationDir, 'GlobalPreferences.java').readLines()
+                        .collect { it.trim() }.findAll { !it.startsWith('//') }
+                    def accesses = lines.findAll { it.contains('MEDIA_SERVICE_ACCOUNT_DATA') }
+                    if (accesses.size() != 1 || !accesses.first().contains('String MEDIA_SERVICE_ACCOUNT_DATA =') ||
+                        !lines.containsAll(['private volatile String accountData;', 'return accountData;', 'accountData = data;'])) {
+                        throw new GradleException('SmartTube account storage changed. Review the Vault override before building.')
+                    }
+                }
+            }
+            p.android.sourceSets.main.java {
+                exclude 'com/liskovsoft/sharedutils/mylogger/SystemLogger.java'
+                exclude 'com/liskovsoft/sharedutils/prefs/GlobalPreferences.java'
+                srcDir p.layout.buildDirectory.dir('generated/purevideo')
+            }
+            p.preBuild.dependsOn overrides
+        }
+    }
+    tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+        kotlinOptions.jvmTarget = '1.8'
+    }
+}
