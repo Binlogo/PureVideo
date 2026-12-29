@@ -2,6 +2,7 @@ package dev.njzy.purevideo.core.model
 
 import java.security.MessageDigest
 import java.util.UUID
+import okio.ByteString.Companion.toByteString
 
 enum class Kind {
     EMBY,
@@ -957,9 +958,7 @@ fun resolveAutoNextCandidate(
 }
 
 fun digest(s: String, algorithm: String = "SHA-256") =
-    MessageDigest.getInstance(algorithm).digest(s.toByteArray()).joinToString("") {
-        "%02x".format(it)
-    }
+    MessageDigest.getInstance(algorithm).digest(s.toByteArray()).toByteString().hex()
 
 fun historyKey(vararg parts: String) = digest(parts.joinToString("") { "${it.length}:$it" })
 
